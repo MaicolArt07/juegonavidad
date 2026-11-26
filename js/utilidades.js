@@ -53,6 +53,7 @@ function crearBoton(scene, x, y, texto, alHacerClick, ancho = 240) {
     Sonido.efecto('click');
     alHacerClick();
   });
+  fondo.on('pointerover', () => Sonido.tono(1200, 0.03, 'sine', 0.05));
   return c;
 }
 
@@ -209,6 +210,8 @@ function camionDeltaX(scene, cajas, conLlave, alTerminar) {
   }).setScrollFactor(0).setDepth(1501);
   humo.startFollow(camion, 130, -20);
 
+  const motor = Sonido.motor();
+  scene.events.once('shutdown', () => motor.detener()); // por si sales con ESC
   Sonido.efecto('bocina');
   scene.tweens.add({
     targets: camion, x: 600, duration: 1100, ease: 'Cubic.easeOut',
@@ -222,16 +225,17 @@ function camionDeltaX(scene, cajas, conLlave, alTerminar) {
         scene.tweens.add({ targets: o, scale: 1.4, duration: 250, delay: i * 180, ease: 'Back.easeOut' });
         scene.tweens.add({
           targets: o, x: camion.x + 115, y: 400, scale: 0.6, angle: 180, duration: 500, delay: 500 + i * 180, ease: 'Sine.easeIn',
-          onComplete: () => { o.destroy(); Sonido.efecto('acierto'); scene.tweens.add({ targets: camion, scaleY: 1.42, yoyo: true, duration: 80 }); },
+          onComplete: () => { o.destroy(); Sonido.efecto('paquete'); scene.tweens.add({ targets: camion, scaleY: 1.42, yoyo: true, duration: 80 }); },
         });
       });
       const espera = 600 + objetos.length * 180 + 500;
       scene.time.delayedCall(espera, () => {
         cartel.setText('¡Progreso entregado! Gracias, operador').setColor('#ffffff');
-        Sonido.efecto('bocina');
+        Sonido.efecto('portazo');
+        scene.time.delayedCall(250, () => { Sonido.efecto('bocina'); motor.acelerar(); });
         scene.tweens.add({
-          targets: camion, x: -260, duration: 1000, ease: 'Cubic.easeIn',
-          onComplete: () => { humo.destroy(); alTerminar(); },
+          targets: camion, x: -260, duration: 1000, delay: 350, ease: 'Cubic.easeIn',
+          onComplete: () => { motor.detener(); humo.destroy(); alTerminar(); },
         });
       });
     },

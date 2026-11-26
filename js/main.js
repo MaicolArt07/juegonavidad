@@ -5,6 +5,7 @@ const config = {
   width: 960,
   height: 540,
   backgroundColor: '#030616',
+  audio: { noAudio: true }, // el sonido lo hace js/sonido.js
   physics: {
     default: 'arcade',
     arcade: { gravity: { y: 0 }, debug: false }, // pon debug: true para ver las cajas de colisión

@@ -191,6 +191,7 @@ class ArbolScene extends Phaser.Scene {
       this.cambioViento -= dt;
       if (this.cambioViento <= 0) {
         this.viento = this.viento > 0 ? -130 : 130;
+        Sonido.efecto('viento');
         this.cambioViento = 2.5;
       }
     } else {
@@ -203,6 +204,9 @@ class ArbolScene extends Phaser.Scene {
     if (izq !== this.rachaIzq.emitting) izq ? this.rachaIzq.start() : this.rachaIzq.stop();
 
     const b = this.jugador.body;
+    const enRama = b.blocked.down || b.touching.down;
+    if (enRama && !this.estabaEnRama && b.velocity.y >= 0) Sonido.efecto('aterrizar');
+    this.estabaEnRama = enRama;
     if ((b.blocked.down || b.touching.down) && (k.UP.isDown || k.W.isDown || k.SPACE.isDown)) {
       this.jugador.setVelocityY(-660);
       Sonido.efecto('salto');
@@ -249,6 +253,7 @@ class ArbolScene extends Phaser.Scene {
     if (this.invulnerable || !this.jugando) return;
     chispas(this, bola.x, bola.y, bola.tintTopLeft);
     bola.destroy();
+    Sonido.efecto('vidrio');
     this.vidas--;
     this.hud.vidas(this.vidas);
     Sonido.efecto('golpe');

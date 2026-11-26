@@ -122,7 +122,10 @@ class TallerScene extends Phaser.Scene {
     if (!this.jugando) return;
     const k = (e.key || '').toUpperCase();
     if (['1', '2', '3', '4'].includes(k)) { this.revisarObjeto(this.objetos[Number(k) - 1]); return; }
-    if (/^[A-Z]$/.test(k)) this.teclear(k);
+    if (/^[A-Z]$/.test(k)) {
+      Sonido.efecto('tecla');
+      this.teclear(k);
+    }
   }
 
   revisarObjeto(o) {
@@ -130,6 +133,7 @@ class TallerScene extends Phaser.Scene {
     Sonido.efecto('click');
     this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, yoyo: true, repeat: 2, duration: 60, onComplete: () => o.setAngle(0) });
     if (o !== this.escondite) {
+      Sonido.efecto('toc');
       textoFlotante(this, o.x, o.y - o.height - 10, 'Aquí no hay nada...', '#ffe8d6');
       return;
     }
@@ -213,6 +217,7 @@ class TallerScene extends Phaser.Scene {
   enviar(caja) {
     if (!this.cajas.includes(caja)) return;
     Phaser.Utils.Array.Remove(this.cajas, caja);
+    Sonido.efecto('enviar');
     const cont = this.contenedores.find((k) => k.color === caja.color);
     this.tweens.add({ targets: caja, x: cont.x, duration: 360, ease: 'Sine.easeOut' });
     this.tweens.add({
@@ -228,10 +233,14 @@ class TallerScene extends Phaser.Scene {
     this.aciertos++;
     this.combo = this.tiempo - this.ultimoAcierto < 1.6 ? this.combo + 1 : 1;
     this.ultimoAcierto = this.tiempo;
-    Sonido.tono(700 + Math.min(this.combo, 10) * 60, 0.08, 'square', 0.05);
+    Sonido.efecto('campana');
+    Sonido.tono(700 + Math.min(this.combo, 10) * 70, 0.1, 'square', 0.1);
     chispas(this, cont.x, cont.y - 40, cont.color.hex);
     this.tweens.add({ targets: cont, scaleY: 1.1, yoyo: true, duration: 90 });
-    if (this.combo >= 3) textoFlotante(this, cont.x, cont.y - 100, `COMBO x${this.combo}`, '#ffd60a');
+    if (this.combo >= 3) {
+      textoFlotante(this, cont.x, cont.y - 100, `COMBO x${this.combo}`, '#ffd60a');
+      Sonido.efecto('combo');
+    }
     if (this.combo > 0 && this.combo % 5 === 0) {
       this.tiempo = Math.max(0, this.tiempo - 1);
       textoFlotante(this, 860, 60, '-1 s', '#80ffdb');

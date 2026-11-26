@@ -549,6 +549,7 @@ class MapaScene extends Phaser.Scene {
     if (moviendo && (!this.ultimaHuella || Phaser.Math.Distance.Between(this.ultimaHuella.x, this.ultimaHuella.y, this.jugador.x, this.jugador.y) > 16)) {
       this.ultimaHuella = { x: this.jugador.x, y: this.jugador.y };
       this.pieHuella *= -1;
+      if (this.pieHuella > 0) Sonido.efecto('pisada');
       const h = this.add.ellipse(this.jugador.x + this.pieHuella * 4, this.jugador.y - 2, 6, 8, 0x8fa5c4, 0.7).setDepth(-45);
       this.tweens.add({ targets: h, alpha: 0, duration: 5000, onComplete: () => h.destroy() });
     }
@@ -787,6 +788,7 @@ class MapaScene extends Phaser.Scene {
     this.proxRafaga -= dt;
     if (this.proxRafaga <= 0) {
       this.rafagaRestante = Phaser.Math.FloatBetween(2.5, 4);
+      Sonido.efecto('viento');
       this.vientoObjetivo = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(90, 160);
       this.proxRafaga = this.rafagaRestante + Phaser.Math.FloatBetween(5, 9);
     }

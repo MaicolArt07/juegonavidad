@@ -195,7 +195,7 @@ const MapaExploracion = {
         }
       } else if (l.estado === 'alerta') {
         l.setFlipX(j.x < l.x);
-        if (l.timer <= 0) { l.estado = 'perseguir'; l.timer = 5; }
+        if (l.timer <= 0) { l.estado = 'perseguir'; l.timer = 5; Sonido.efecto('grunido'); }
       } else if (l.estado === 'perseguir') {
         tx = j.x; ty = j.y;
         vel = d < 100 ? 300 : 235; // al final da un salto
@@ -255,7 +255,7 @@ const MapaExploracion = {
     this.jugador.setVelocity(0, 0);
     this.lobos.forEach((l) => { l.estado = 'volver'; });
     Sonido.efecto('golpe');
-    Sonido.efecto('aullido');
+    Sonido.efecto('grunido');
     this.cameras.main.shake(300, 0.015);
     this.cameras.main.flash(250, 150, 0, 0);
     textoFlotante(this, this.jugador.x, this.jugador.y - 60, '¡Te atrapó un lobo!', '#ff6b6b');

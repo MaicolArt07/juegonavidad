@@ -154,6 +154,7 @@ class FortalezaScene extends Phaser.Scene {
     Sonido.efecto('jefe');
     this.tweens.add({ targets: this.jefe, scaleY: 1.5, yoyo: true, duration: 120 });
     const lluvia = this.fase === 2 && this.ataques % 4 === 0;
+    if (this.ataques % 3 === 0) Sonido.efecto('risa');
     if (lluvia) {
       this.burbuja('¡LLUVIA DE CARBÓN!', 1500);
       for (let i = 0; i < 7; i++) {
@@ -180,7 +181,8 @@ class FortalezaScene extends Phaser.Scene {
     if (this.estado !== 'pelea') return;
     bola.destroy();
     this.vidaJefe--;
-    Sonido.efecto('acierto');
+    Sonido.efecto('splat');
+    if (Math.random() < 0.4) Sonido.efecto('grunido');
     chispas(this, bola.x, bola.y, 0xffffff, 16, 'copo');
     this.jefe.setTint(0xff9999);
     this.time.delayedCall(120, () => this.jefe.clearTint());
@@ -188,6 +190,7 @@ class FortalezaScene extends Phaser.Scene {
     if (this.vidaJefe === Math.floor(this.vidaMax / 2)) {
       this.fase = 2;
       this.burbuja('¡GRRR! ¡Ahora sí me enojé!');
+      Sonido.efecto('risa');
       Radio.mostrar('¡El Gruñón está furioso! Ahora lanza más carbón. ¡No te detengas!');
       this.cameras.main.shake(300, 0.008);
     }
@@ -282,6 +285,7 @@ class FortalezaScene extends Phaser.Scene {
     for (const c of this.carbones.getChildren().slice()) {
       if (c.y > this.SUELO - 8) {
         chispas(this, c.x, this.SUELO - 6, 0x555555, 8);
+        Sonido.efecto('carbon');
         c.destroy();
       }
     }

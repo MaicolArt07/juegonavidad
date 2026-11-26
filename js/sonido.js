@@ -1,16 +1,34 @@
 // Música y efectos generados con Web Audio (no hacen falta archivos de sonido).
+// Hay dos canales: música (más baja) y efectos (más fuertes), para que los
+// efectos siempre se escuchen por encima de la música.
 // La melodía es "Jingle Bells", que es de dominio público.
 const Sonido = {
   ctx: null,
   maestro: null,
+  canalMusica: null,
+  canalEfectos: null,
   sonando: false,
 
   iniciar() {
     if (!this.ctx) {
       try {
-        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-        this.maestro = this.ctx.createGain();
-        this.maestro.connect(this.ctx.destination);
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.ctx = ctx;
+        const compresor = ctx.createDynamicsCompressor();
+        compresor.connect(ctx.destination);
+        this.maestro = ctx.createGain();
+        this.maestro.connect(compresor);
+        this.canalMusica = ctx.createGain();
+        this.canalMusica.gain.value = 0.45;
+        this.canalMusica.connect(this.maestro);
+        this.canalEfectos = ctx.createGain();
+        this.canalEfectos.gain.value = 1.3;
+        this.canalEfectos.connect(this.maestro);
+        // Un segundo de ruido blanco para crujidos, golpes, viento...
+        const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const datos = buf.getChannelData(0);
+        for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
+        this.bufferRuido = buf;
         this.aplicarSilencio();
       } catch (e) { return; }
     }
@@ -30,58 +48,158 @@ const Sonido = {
     this.aplicarSilencio();
   },
 
-  // Un tono simple; "fin" hace que la nota se deslice hacia otra frecuencia
-  tono(freq, dur = 0.12, tipo = 'square', vol = 0.06, retraso = 0, fin = null) {
+  // Nota con forma de onda; "fin" desliza la frecuencia; "destino" elige el canal
+  tono(freq, dur = 0.12, tipo = 'square', vol = 0.1, retraso = 0, fin = null, destino = null) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + retraso;
+    const t = this.ctx.currentTime + Math.max(0, retraso);
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     o.type = tipo;
     o.frequency.setValueAtTime(freq, t);
     if (fin) o.frequency.exponentialRampToValueAtTime(fin, t + dur);
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
-    g.connect(this.maestro);
+    g.connect(destino || this.canalEfectos);
     o.start(t);
     o.stop(t + dur + 0.05);
   },
 
+  // Ruido filtrado: crujidos de nieve, golpes, viento, vidrio...
+  ruido(dur = 0.1, { vol = 0.3, filtro = 'lowpass', freq = 1000, freqFin = null, q = 1, retraso = 0 } = {}) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + retraso;
+    const fuente = this.ctx.createBufferSource();
+    fuente.buffer = this.bufferRuido;
+    const f = this.ctx.createBiquadFilter();
+    f.type = filtro;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    if (freqFin) f.frequency.exponentialRampToValueAtTime(freqFin, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    fuente.connect(f); f.connect(g); g.connect(this.canalEfectos);
+    fuente.start(t, Math.random() * 0.5);
+    fuente.stop(t + dur + 0.05);
+  },
+
   efecto(nombre) {
     if (!this.ctx) return;
+    // Evita que el mismo efecto se amontone (por ejemplo muchos golpes a la vez)
+    this.ultimo = this.ultimo || {};
+    const ahora = this.ctx.currentTime;
+    if (this.ultimo[nombre] && ahora - this.ultimo[nombre] < 0.05) return;
+    this.ultimo[nombre] = ahora;
+    const r = (a, b) => a + Math.random() * (b - a);
     switch (nombre) {
-      case 'click':   this.tono(660, 0.06, 'square', 0.04); break;
-      case 'tecla':   this.tono(1400, 0.02, 'square', 0.015); break;
-      case 'salto':   this.tono(380, 0.15, 'square', 0.05, 0, 760); break;
-      case 'acierto': this.tono(988, 0.08, 'square', 0.05); this.tono(1319, 0.12, 'square', 0.05, 0.08); break;
-      case 'error':   this.tono(220, 0.15, 'sawtooth', 0.06); this.tono(160, 0.2, 'sawtooth', 0.06, 0.12); break;
-      case 'golpe':   this.tono(140, 0.25, 'sawtooth', 0.08, 0, 60); break;
-      case 'lanzar':  this.tono(900, 0.1, 'triangle', 0.08, 0, 450); break;
-      case 'jefe':    this.tono(320, 0.18, 'square', 0.06, 0, 140); break;
-      case 'regalo':  [1047, 1319, 1568].forEach((f, i) => this.tono(f, 0.1, 'triangle', 0.07, i * 0.06)); break;
-      case 'llave':   [784, 988, 1175, 1568, 2093].forEach((f, i) => this.tono(f, 0.14, 'triangle', 0.08, i * 0.07)); break;
+      // ---- interfaz ----
+      case 'click':   this.tono(880, 0.05, 'square', 0.08); this.ruido(0.03, { vol: 0.15, filtro: 'highpass', freq: 3000 }); break;
+      case 'tecla':   this.ruido(0.035, { vol: 0.35, filtro: 'highpass', freq: r(2500, 3500) }); this.tono(r(1700, 1900), 0.025, 'square', 0.04); break;
+      // ---- regalos y aciertos ----
+      case 'enviar':  this.ruido(0.25, { vol: 0.35, filtro: 'bandpass', freq: 500, freqFin: 2500, q: 2 }); break;
+      case 'campana': // cascabel al caer en el saco
+        [1568, 2093, 2637].forEach((f, i) => this.tono(f, 0.3, 'sine', 0.16, i * 0.03));
+        this.ruido(0.15, { vol: 0.18, filtro: 'highpass', freq: 6000 });
+        break;
+      case 'combo':   [1319, 1568, 1976, 2637].forEach((f, i) => this.tono(f, 0.12, 'square', 0.07, i * 0.05)); break;
+      case 'acierto': this.tono(988, 0.1, 'square', 0.12); this.tono(1319, 0.16, 'square', 0.12, 0.08); break;
+      case 'regalo':  [1047, 1319, 1568, 2093].forEach((f, i) => this.tono(f, 0.14, 'triangle', 0.18, i * 0.06)); this.ruido(0.2, { vol: 0.12, filtro: 'highpass', freq: 6000 }); break;
+      case 'llave':   [784, 988, 1175, 1568, 2093].forEach((f, i) => this.tono(f, 0.18, 'triangle', 0.18, i * 0.07)); break;
+      case 'victoria':
+        [523, 659, 784, 1047].forEach((f, i) => this.tono(f, i === 3 ? 0.7 : 0.16, 'square', 0.12, i * 0.14));
+        [1568, 2093].forEach((f, i) => this.tono(f, 0.5, 'sine', 0.08, 0.42 + i * 0.05));
+        break;
+      // ---- errores y golpes ----
+      case 'error':   this.tono(110, 0.28, 'sawtooth', 0.16); this.tono(117, 0.28, 'square', 0.1); break;
+      case 'golpe':   this.ruido(0.22, { vol: 0.55, freq: 700 }); this.tono(130, 0.28, 'sine', 0.35, 0, 45); break;
+      case 'toc':     [0, 0.09].forEach((d) => this.ruido(0.05, { vol: 0.35, filtro: 'bandpass', freq: 1100, q: 4, retraso: d })); break;
+      // ---- movimiento ----
+      case 'pisada':  this.ruido(0.07, { vol: 0.16, freq: r(700, 1100) }); break;
+      case 'salto':   this.tono(300, 0.16, 'square', 0.1, 0, 720); this.ruido(0.1, { vol: 0.12, filtro: 'bandpass', freq: 900, freqFin: 2200 }); break;
+      case 'aterrizar': this.ruido(0.1, { vol: 0.3, freq: 450 }); break;
+      case 'viento':  this.ruido(2.2, { vol: 0.22, filtro: 'bandpass', freq: 300, freqFin: 1100, q: 0.8 }); break;
+      // ---- hielo ----
       case 'grieta':
-        this.tono(1900, 0.06, 'sawtooth', 0.05, 0, 500);
-        this.tono(1200, 0.08, 'square', 0.03, 0.05, 300);
+        this.ruido(0.08, { vol: 0.45, filtro: 'highpass', freq: 2500 });
+        this.tono(1900, 0.07, 'sawtooth', 0.08, 0, 500);
+        this.tono(1200, 0.1, 'square', 0.05, 0.05, 300);
         break;
       case 'chapuzon':
-        this.tono(420, 0.5, 'sine', 0.12, 0, 60);
-        this.tono(220, 0.4, 'sawtooth', 0.04, 0.05, 50);
+        this.ruido(0.6, { vol: 0.6, freq: 1500, freqFin: 200 });
+        this.tono(420, 0.5, 'sine', 0.25, 0, 60);
         break;
+      // ---- lobos y fogatas ----
       case 'aullido':
-        this.tono(330, 0.45, 'sine', 0.07, 0, 620);
-        this.tono(620, 0.7, 'sine', 0.07, 0.45, 380);
+        this.tono(330, 0.5, 'sine', 0.16, 0, 640); this.tono(640, 0.8, 'sine', 0.16, 0.5, 380);
+        this.tono(334, 0.5, 'triangle', 0.06, 0, 650);
         break;
+      case 'grunido': for (let i = 0; i < 6; i++) this.tono(r(70, 95), 0.09, 'sawtooth', 0.12, i * 0.08); break;
+      case 'chasquido': this.ruido(0.04, { vol: 0.12, filtro: 'highpass', freq: r(1500, 4000) }); break;
+      // ---- jefe final ----
+      case 'lanzar':  this.ruido(0.18, { vol: 0.35, filtro: 'bandpass', freq: 800, freqFin: 2600, q: 2 }); break;
+      case 'splat':   this.ruido(0.2, { vol: 0.5, freq: 1600 }); this.tono(220, 0.15, 'sine', 0.2, 0, 80); break;
+      case 'carbon':  this.ruido(0.18, { vol: 0.25, freq: 350 }); break;
+      case 'vidrio':
+        this.ruido(0.18, { vol: 0.35, filtro: 'highpass', freq: 4500 });
+        [2600, 3100, 3700].forEach((f, i) => this.tono(f, 0.12, 'sine', 0.08, i * 0.02));
+        break;
+      case 'risa':    [262, 233, 208, 185].forEach((f, i) => { this.tono(f, 0.12, 'square', 0.1, i * 0.14); this.tono(f * 1.01, 0.12, 'sawtooth', 0.06, i * 0.14); }); break;
+      case 'jefe':    this.tono(320, 0.2, 'square', 0.12, 0, 140); break;
+      // ---- camión DeltaX ----
       case 'bocina':
-        this.tono(392, 0.18, 'square', 0.05); this.tono(392, 0.25, 'square', 0.05, 0.25);
-        this.tono(494, 0.18, 'square', 0.03); this.tono(494, 0.25, 'square', 0.03, 0.25);
+        [0, 0.32].forEach((d) => {
+          this.tono(392, 0.26, 'square', 0.14, d); this.tono(494, 0.26, 'square', 0.1, d);
+          this.tono(394, 0.26, 'sawtooth', 0.06, d);
+        });
         break;
-      case 'puerta':  this.tono(180, 0.5, 'sawtooth', 0.05, 0, 90); break;
-      case 'victoria':
-        [523, 659, 784, 1047].forEach((f, i) => this.tono(f, i === 3 ? 0.6 : 0.15, 'square', 0.05, i * 0.14));
-        break;
+      case 'paquete': this.tono(150, 0.16, 'sine', 0.35, 0, 60); this.ruido(0.1, { vol: 0.3, freq: 500 }); break;
+      case 'portazo': this.ruido(0.16, { vol: 0.5, freq: 900 }); this.tono(95, 0.18, 'sine', 0.3, 0, 50); break;
+      case 'puerta':  this.tono(180, 0.5, 'sawtooth', 0.1, 0, 90); this.ruido(0.4, { vol: 0.2, freq: 600 }); break;
       default: break;
     }
+  },
+
+  // Motor del camión: ronroneo que sigue sonando hasta llamar a .detener()
+  motor() {
+    if (!this.ctx) return { acelerar() {}, detener() {} };
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(48, t);
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 9;
+    const lfoG = this.ctx.createGain();
+    lfoG.gain.value = 7;
+    lfo.connect(lfoG); lfoG.connect(o.frequency);
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 380;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.22, t + 0.3);
+    o.connect(f); f.connect(g); g.connect(this.canalEfectos);
+    o.start(t); lfo.start(t);
+    const ctx = this.ctx;
+    let apagado = false;
+    return {
+      acelerar() {
+        if (apagado) return;
+        const a = ctx.currentTime;
+        o.frequency.linearRampToValueAtTime(95, a + 0.9);
+        g.gain.linearRampToValueAtTime(0.3, a + 0.4);
+      },
+      detener() {
+        if (apagado) return;
+        apagado = true;
+        const a = ctx.currentTime;
+        g.gain.cancelScheduledValues(a);
+        g.gain.setValueAtTime(g.gain.value, a);
+        g.gain.linearRampToValueAtTime(0.0001, a + 0.4);
+        o.stop(a + 0.45); lfo.stop(a + 0.45);
+      },
+    };
   },
 
   // ---- Música de fondo ----
@@ -98,18 +216,21 @@ const Sonido = {
   programar() {
     const BEAT = 0.21;
     const ahora = this.ctx.currentTime;
+    // Si el juego se trabó un momento (o la pestaña estuvo oculta), NO se
+    // tocan de golpe todas las notas atrasadas: se salta al tiempo actual.
+    if (this.proxNota < ahora - 0.05) this.proxNota = ahora + 0.05;
+    if (this.proxBajo < ahora - 0.05) this.proxBajo = ahora + 0.05;
     while (this.proxNota < ahora + 0.35) {
       const [f, d] = MELODIA[this.indice];
       if (f) {
-        this.tono(f, d * BEAT * 0.9, 'triangle', 0.05, this.proxNota - ahora);
-        this.tono(f * 2, 0.05, 'sine', 0.012, this.proxNota - ahora); // brillito de campana
+        this.tono(f, d * BEAT * 0.9, 'triangle', 0.09, this.proxNota - ahora, null, this.canalMusica);
+        this.tono(f * 2, 0.05, 'sine', 0.02, this.proxNota - ahora, null, this.canalMusica);
       }
       this.proxNota += d * BEAT;
       this.indice = (this.indice + 1) % MELODIA.length;
     }
     while (this.proxBajo < ahora + 0.35) {
-      const f = BAJO[this.bajoIndice];
-      this.tono(f, BEAT * 1.6, 'sine', 0.045, this.proxBajo - ahora);
+      this.tono(BAJO[this.bajoIndice], BEAT * 1.6, 'sine', 0.08, this.proxBajo - ahora, null, this.canalMusica);
       this.proxBajo += BEAT * 2;
       this.bajoIndice = (this.bajoIndice + 1) % BAJO.length;
     }
@@ -135,4 +256,4 @@ const BAJO = [
 
 // El navegador solo deja sonar audio después de que el jugador toca algo
 ['pointerdown', 'keydown'].forEach((ev) =>
-  window.addEventListener(ev, () => Sonido.iniciar(), { once: false, passive: true }));
+  window.addEventListener(ev, () => Sonido.iniciar(), { passive: true }));

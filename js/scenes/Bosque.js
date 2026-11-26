@@ -78,6 +78,10 @@ class BosqueScene extends Phaser.Scene {
     if (k.SPACE.isDown || k.UP.isDown || k.W.isDown) this.saltar();
 
     const enSuelo = this.jugador.body.blocked.down || this.jugador.body.touching.down;
+    if (enSuelo && !this.estabaEnSuelo) Sonido.efecto('aterrizar');
+    this.estabaEnSuelo = enSuelo;
+    this.proxPisada = (this.proxPisada || 0) - dt;
+    if (enSuelo && this.proxPisada <= 0) { Sonido.efecto('pisada'); this.proxPisada = 70 / this.velocidad; }
     this.jugador.setAngle(enSuelo ? Math.sin(t / 50) * 6 : -12);
     const altura = Math.max(0, 456 - this.jugador.y);
     this.sombra.setScale(Math.max(0.3, 1 - altura / 160));
