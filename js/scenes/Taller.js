@@ -54,7 +54,7 @@ class TallerScene extends Phaser.Scene {
     this.input.keyboard.on('keydown', (e) => this.tecla(e));
 
     this.hud = new HUD(this, 3);
-    this.textoMeta = txt(this, 480, 58, `★★★ en ${this.TIEMPO_3} s   ·   ★★ en ${this.TIEMPO_2} s`, 14, '#ffd60a').setDepth(900);
+    this.textoMeta = txt(this, 480, 58, `3 estrellas: ${this.TIEMPO_3} s   ·   2 estrellas: ${this.TIEMPO_2} s`, 14, '#ffd60a').setDepth(900);
     this.actualizarHUD();
     teclaSalir(this);
 
@@ -69,7 +69,7 @@ class TallerScene extends Phaser.Scene {
       'Cada regalo trae una LETRA: presiónala en el teclado',
       'y el regalo vuela solo a su saco. (También vale tocarlo)',
       'Si un regalo llega al final de la cinta, pierdes una vida.',
-      `¡Envía los ${this.meta} lo más rápido posible! ★★★ en ${this.TIEMPO_3} s`,
+      `¡Envía los ${this.meta} lo más rápido posible! (3 estrellas: ${this.TIEMPO_3} s)`,
       '',
       'LLAVE ESCONDIDA: presiona 1, 2, 3 o 4 (o haz click)',
       'para revisar los objetos de la pared.',

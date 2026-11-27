@@ -198,11 +198,22 @@ const CAMINOS = [
   curva([[2.6, 4.4], [6, 9], [10, 14], [14, 20], [17, 28]]),
 ];
 const CARRETERA = curva([[0, -17], [13, -16], [19, -4], [18, 10], [9, 18], [-4, 19], [-17, 17], [-21, 4], [-20, -12], [-10, -18]], true);
+// Límite del mapa (cerca) y salidas cerradas por obras
+const CERCA_R = 44;
+const SALIDAS = [
+  { pts: [[17, 28], [19.5, 32.5], [22, 36.5], [24.5, 40.5], [27.5, 46]], barrera: [21, 35] },
+  { pts: [[19, -4], [26, -5.5], [33, -6.5], [40, -7.5], [47, -8.5]], barrera: [32, -6.4] },
+  { pts: [[-21, 4], [-28, 5], [-34, 6], [-40, 6.5], [-47, 7]], barrera: [-33, 5.9] },
+];
+SALIDAS.forEach((s) => { s.curva = curva(s.pts); });
+
 CAMINOS.forEach((c) => cinta(c, 1.5, 0xc7d3e6));
+SALIDAS.forEach((s) => cinta(s.curva, 2.2, 0xb5c1d6));
 cinta(CARRETERA, 2.8, 0xb5c1d6, true);
 // Puntos de muestra para alejar los árboles de los caminos
 const muestrasCamino = [];
 CAMINOS.forEach((c) => c.getSpacedPoints(60).forEach((p) => muestrasCamino.push([p.x, p.z, 1.9])));
+SALIDAS.forEach((s) => s.curva.getSpacedPoints(40).forEach((p) => muestrasCamino.push([p.x, p.z, 2.4])));
 CARRETERA.getSpacedPoints(160).forEach((p) => muestrasCamino.push([p.x, p.z, 2.6]));
 
 // Plaza
@@ -526,6 +537,96 @@ function estallido(pos, color = 0xffd23f) {
   estallidos.push({ p, vel, vida: 1 });
 }
 
+// Cerca de madera que marca hasta dónde llega el mapa
+function crearCerca() {
+  const madera = new THREE.MeshStandardMaterial({ color: 0x6f4a2a, roughness: 0.9 });
+  const nieveMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.9 });
+  const huecos = SALIDAS.map((s) => {
+    const ultimo = s.pts[s.pts.length - 1];
+    return Math.atan2(ultimo[1], ultimo[0]);
+  });
+  const paso = 2.2, total = Math.round((Math.PI * 2 * CERCA_R) / paso);
+  const postes = [], tramos = [];
+  for (let i = 0; i < total; i++) {
+    const a = (i / total) * Math.PI * 2;
+    const cerca = huecos.some((h) => Math.abs(Math.atan2(Math.sin(a - h), Math.cos(a - h))) < 2.2 / CERCA_R);
+    if (cerca) continue;
+    const x = Math.cos(a) * CERCA_R, z = Math.sin(a) * CERCA_R;
+    postes.push({ x, z, y: alturaSuelo(x, z) });
+    const a2 = ((i + 1) / total) * Math.PI * 2;
+    if (!huecos.some((h) => Math.abs(Math.atan2(Math.sin(a2 - h), Math.cos(a2 - h))) < 2.2 / CERCA_R)) {
+      const x2 = Math.cos(a2) * CERCA_R, z2 = Math.sin(a2) * CERCA_R;
+      tramos.push({ x: (x + x2) / 2, z: (z + z2) / 2, ang: Math.atan2(z2 - z, x2 - x), largo: Math.hypot(x2 - x, z2 - z) });
+    }
+  }
+  const instancias = (geo, mat, lista, matriz) => {
+    const m = new THREE.InstancedMesh(geo, mat, lista.length);
+    lista.forEach((it, i) => m.setMatrixAt(i, matriz(it)));
+    m.castShadow = true; m.receiveShadow = true;
+    escena.add(m);
+  };
+  const M = (x, y, z, ry, sx = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, 1, 1));
+  instancias(new THREE.BoxGeometry(0.22, 1.5, 0.22), madera, postes, (p) => M(p.x, p.y + 0.7, p.z, 0));
+  instancias(new THREE.BoxGeometry(0.28, 0.1, 0.28), nieveMat, postes, (p) => M(p.x, p.y + 1.48, p.z, 0));
+  [0.55, 1.1].forEach((h) => instancias(new THREE.BoxGeometry(1, 0.12, 0.08), madera, tramos,
+    (t) => M(t.x, alturaSuelo(t.x, t.z) + h, t.z, -t.ang, t.largo)));
+  instancias(new THREE.BoxGeometry(1, 0.06, 0.12), nieveMat, tramos, (t) => M(t.x, alturaSuelo(t.x, t.z) + 1.19, t.z, -t.ang, t.largo));
+}
+
+// Barrera de obras con cartel "En construcción — Siga su camino"
+const barreras = [];
+const texRayas = texturaCanvas(256, 64, (c, w, h) => {
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#ff6a00';
+  for (let x = -h; x < w + h; x += 48) { c.beginPath(); c.moveTo(x, h); c.lineTo(x + 24, h); c.lineTo(x + 24 + h, 0); c.lineTo(x + h, 0); c.closePath(); c.fill(); }
+});
+const texObras = texturaCanvas(512, 256, (c, w, h) => {
+  c.fillStyle = '#ffb000'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#1b1b1b'; c.lineWidth = 14; c.strokeRect(10, 10, w - 20, h - 20);
+  c.fillStyle = '#1b1b1b'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  // ícono: obrero con pala (dibujado, sin emojis)
+  c.beginPath(); c.arc(70, 92, 18, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 12; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(70, 112); c.lineTo(62, 165); c.moveTo(66, 125); c.lineTo(100, 150); c.moveTo(62, 165); c.lineTo(45, 200); c.moveTo(62, 165); c.lineTo(84, 200); c.stroke();
+  c.beginPath(); c.moveTo(100, 150); c.lineTo(118, 196); c.stroke();
+  c.beginPath(); c.moveTo(108, 190); c.lineTo(130, 205); c.lineTo(122, 214); c.closePath(); c.fill();
+  c.font = '800 54px Montserrat, sans-serif'; c.fillText('EN CONSTRUCCIÓN', 300, 100);
+  c.font = '600 40px Montserrat, sans-serif'; c.fillText('Siga su camino', 300, 170);
+});
+function crearBarrera(x, z, angulo) {
+  const g = new THREE.Group();
+  g.position.set(x, alturaSuelo(x, z), z);
+  g.rotation.y = angulo;
+  const gris = new THREE.MeshStandardMaterial({ color: 0x3a3f4b, roughness: 0.6 });
+  const rayas = new THREE.MeshStandardMaterial({ map: texRayas, roughness: 0.5, emissive: 0xffffff, emissiveMap: texRayas, emissiveIntensity: 0.15 });
+  const naranja = new THREE.MeshStandardMaterial({ color: 0xff6a00, roughness: 0.5, emissive: 0xff4a00, emissiveIntensity: 0.25 });
+  const blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+  const add = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; g.add(m); return m; };
+  [-1.25, 1.25].forEach((px) => add(new THREE.BoxGeometry(0.1, 1.25, 0.1), gris, px, 0.62, 0));
+  [0.55, 1.0].forEach((py) => add(new THREE.BoxGeometry(2.7, 0.3, 0.07), rayas, 0, py, 0));
+  // conos
+  [[-1.9, 0.5], [1.9, 0.5], [-0.6, 0.9], [0.7, 0.85]].forEach(([px, pz]) => {
+    add(new THREE.ConeGeometry(0.2, 0.55, 16), naranja, px, 0.28, pz);
+    add(new THREE.CylinderGeometry(0.115, 0.14, 0.09, 16), blanco, px, 0.3, pz);
+  });
+  // cartel
+  add(new THREE.BoxGeometry(0.08, 1.9, 0.08), gris, 2.6, 0.95, -0.2);
+  const cartelObras = add(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ map: texObras, roughness: 0.6, emissive: 0xffffff, emissiveMap: texObras, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 2.6, 1.55, -0.16);
+  cartelObras.castShadow = false;
+  // luces de aviso que parpadean
+  const luces = [-1.25, 1.25].map((px) => {
+    const foco = add(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb000 }), px, 1.32, 0);
+    const b = brillo(0xffa000, 0.9); b.position.set(px, 1.32, 0); g.add(b);
+    return { foco, b };
+  });
+  escena.add(g);
+  // colisión a lo ancho del camino
+  for (let k = -2.2; k <= 2.2; k += 0.45) {
+    obstaculos.push({ x: x + Math.cos(angulo) * k, z: z - Math.sin(angulo) * k, r: 0.35 });
+  }
+  barreras.push({ x, z, luces, avisado: false });
+}
+
 // =================== CONSTRUIR EL MUNDO ===================
 const ZONAS_SEGURAS = [{ x: 0, z: 0, r: 6.2, nombre: 'la plaza' }, FOGATA, { x: -12, z: 7.5, r: 3, nombre: 'tu cabaña' }];
 FOGATA.nombre = 'la fogata';
@@ -582,6 +683,17 @@ function construirMundo() {
   });
 
   crearFogata();
+  crearCerca();
+  SALIDAS.forEach((s) => {
+    const [bx, bz] = s.barrera;
+    let mejorU = 0, dm = Infinity;
+    for (let u = 0; u <= 1; u += 0.01) { const p = s.curva.getPointAt(u); const d = Math.hypot(p.x - bx, p.z - bz); if (d < dm) { dm = d; mejorU = u; } }
+    const t = s.curva.getTangentAt(mejorU);
+    crearBarrera(bx, bz, Math.atan2(t.x, t.z));
+  });
+  // El Taller todavía se está construyendo en 3D
+  crearBarrera(6.0, -8.95, Math.PI / 2);
+  barreras[barreras.length - 1].mensaje = 'El Taller de Juguetes se está construyendo en 3D. ¡Muy pronto podrás entrar!';
 
   // Rocas y montones de nieve
   const r = semilla(77);
@@ -680,7 +792,13 @@ function animar(nombre, fundido = 0.25) {
 
 // =================== CONTROLES ===================
 const teclas = {};
-addEventListener('keydown', (e) => { teclas[e.code] = true; });
+addEventListener('keydown', (e) => {
+  teclas[e.code] = true;
+  if (!e.repeat && hielo.estado === 'hundido') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') pulsarHielo('L');
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') pulsarHielo('R');
+  }
+});
 addEventListener('keyup', (e) => { teclas[e.code] = false; });
 addEventListener('blur', () => Object.keys(teclas).forEach((k) => { teclas[k] = false; }));
 
@@ -741,8 +859,8 @@ function resolverColisiones(p, radio) {
     const cp = camion.grupo.position, dx = p.x - cp.x, dz = p.z - cp.z, d = Math.hypot(dx, dz);
     if (d < 1.7 + radio && d > 1e-4) { p.x = cp.x + (dx / d) * (1.7 + radio); p.z = cp.z + (dz / d) * (1.7 + radio); }
   }
-  const d = Math.hypot(p.x, p.z);
-  if (d > 52) { p.x *= 52 / d; p.z *= 52 / d; }
+  const d = Math.hypot(p.x, p.z), limite = CERCA_R - 0.6;
+  if (d > limite) { p.x *= limite / d; p.z *= limite / d; }
 }
 
 function actualizarOperador(dt) {
@@ -761,16 +879,21 @@ function actualizarOperador(dt) {
   if (atrapando) { dx = 0; dz = 0; }
   const largo = Math.hypot(dx, dz);
   const velMax = correr ? 4.8 : 2.7;
+  const sobreHielo = enLago(operador.position.x, operador.position.z);
   if (largo > 0.01) {
     const n = Math.min(1, largo);
-    vel.x = (dx / largo) * velMax * n;
-    vel.z = (dz / largo) * velMax * n;
-    const angulo = Math.atan2(vel.x, vel.z);
+    const tx = (dx / largo) * velMax * n, tz = (dz / largo) * velMax * n;
+    if (sobreHielo) {
+      // sobre el hielo se patina: la velocidad cambia de a poco
+      const f = Math.min(1, dt * 2.5);
+      vel.x += (tx - vel.x) * f; vel.z += (tz - vel.z) * f;
+    } else { vel.x = tx; vel.z = tz; }
+    const angulo = Math.atan2(tx, tz);
     let diff = angulo - operador.rotation.y;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     operador.rotation.y += diff * Math.min(1, dt * 12);
   } else {
-    vel.multiplyScalar(Math.max(0, 1 - dt * 12));
+    vel.multiplyScalar(Math.max(0, 1 - dt * (sobreHielo ? 1.3 : 12)));
   }
   const p = operador.position;
   const antes = p.clone();
@@ -778,6 +901,8 @@ function actualizarOperador(dt) {
   resolverColisiones(p, 0.35);
   p.y = alturaSuelo(p.x, p.z);
   if (objetivo && p.distanceTo(antes) < 0.002 && largo > 0) objetivo = null;
+  revisarGrietas(dt, enLago(p.x, p.z));
+  if (hielo.estado !== 'normal') return;
 
   const rapidez = vel.length();
   if (rapidez > 3.6) animar('sprint'); else if (rapidez > 0.4) animar('walk'); else if (animActual !== acciones['pick-up'] && animActual !== acciones['emote-yes']) animar('idle');
@@ -800,7 +925,7 @@ function actualizarLobos(dt, t) {
         l.timer = azar(2.5, 5);
       }
       tx = l.destino.x; tz = l.destino.z; v = 1.1;
-      if (modo === 'jugando' && !segura && !atrapando && d < 8) {
+      if (modo === 'jugando' && !segura && !atrapando && hielo.estado === 'normal' && d < 8) {
         l.estado = 'alerta'; l.timer = 0.6; sonar('aullido');
         if (!avisoLobo) { avisoLobo = true; Radio.mostrar('¡Un lobo te vio! Corre (Shift) hasta la fogata o la plaza: ahí no entran.'); }
       }
@@ -809,7 +934,7 @@ function actualizarLobos(dt, t) {
       if (l.timer <= 0) { l.estado = 'perseguir'; l.timer = 7; sonar('grunido'); }
     } else if (l.estado === 'perseguir') {
       tx = p.x; tz = p.z; v = d < 2.5 ? 5.4 : 4.1; persigue = true;
-      if (segura || l.timer <= 0 || d > 16 || atrapando) l.estado = 'volver';
+      if (segura || l.timer <= 0 || d > 16 || atrapando || hielo.estado !== 'normal') l.estado = 'volver';
       else if (d < 0.75) atrapado();
     } else if (l.estado === 'volver') {
       tx = l.casa.x; tz = l.casa.z; v = 2.2;
@@ -829,6 +954,8 @@ function actualizarLobos(dt, t) {
       g.rotation.y += diff * Math.min(1, dt * 8);
       if (v > 0.01) { g.position.x += (ddx / dd) * v * dt; g.position.z += (ddz / dd) * v * dt; }
     }
+    const dl = Math.hypot(g.position.x, g.position.z);
+    if (dl > CERCA_R - 1) { g.position.x *= (CERCA_R - 1) / dl; g.position.z *= (CERCA_R - 1) / dl; }
     g.position.y = alturaSuelo(g.position.x, g.position.z);
     // animación de patas y cola
     const ritmo = v > 3 ? 16 : v > 0.5 ? 8 : 0;
@@ -903,6 +1030,273 @@ function actualizarNieve(dt, centro) {
   p.position.set(centro.x, 0, centro.z);
 }
 
+// =================== HIELO QUE SE ROMPE ===================
+const hielo = { estado: 'normal', quieto: 0, etapa: 0, grieta: null, progreso: 0, ultima: null, tiempo: 0, salto: null, hundir: null, agujeros: [] };
+let sacudida = 0;
+const texGrieta = texturaCanvas(512, 512, (c) => {
+  c.translate(256, 256);
+  const r = semilla(5);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + r() * 0.3;
+    c.beginPath(); c.moveTo(0, 0);
+    for (let k = 1; k <= 5; k++) {
+      const d = k * 46 * (0.7 + r() * 0.4), aa = a + (r() - 0.5) * 0.5;
+      c.lineTo(Math.cos(aa) * d, Math.sin(aa) * d);
+    }
+    c.strokeStyle = 'rgba(30,100,150,0.85)'; c.lineWidth = 8; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3; c.stroke();
+  }
+});
+const yHielo = () => alturaSuelo(LAGO.x, LAGO.z) + 0.05;
+const enLago = (x, z) => Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r - 0.35;
+
+function quitarGrieta() {
+  if (hielo.grieta) { escena.remove(hielo.grieta); hielo.grieta = null; }
+}
+
+function revisarGrietas(dt, sobre) {
+  if (!sobre) {
+    if (hielo.quieto > 0) { hielo.quieto = 0; hielo.etapa = 0; quitarGrieta(); }
+    return;
+  }
+  const quieto = vel.length() < 0.5;
+  hielo.quieto = quieto ? hielo.quieto + dt : Math.max(0, hielo.quieto - dt * 1.5);
+  const etapa = Math.min(4, Math.floor(hielo.quieto / 0.6));
+  if (etapa !== hielo.etapa) {
+    if (etapa > hielo.etapa) {
+      if (!hielo.grieta) {
+        hielo.grieta = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: texGrieta, transparent: true, depthWrite: false }));
+        hielo.grieta.rotation.set(-Math.PI / 2, 0, Math.random() * 6);
+        hielo.grieta.position.set(operador.position.x, yHielo() + 0.012, operador.position.z);
+        escena.add(hielo.grieta);
+        Radio.mostrar('¡El hielo cruje! ¡No te quedes quieto!', 1800);
+      }
+      sonar('grieta');
+      sacudida = 0.06 * etapa;
+    }
+    hielo.etapa = etapa;
+    if (etapa === 0) quitarGrieta();
+    else { hielo.grieta.scale.setScalar(0.45 + etapa * 0.5); hielo.grieta.material.opacity = 0.35 + etapa * 0.16; }
+  }
+  if (hielo.quieto >= 2.4) romperHielo();
+}
+
+function romperHielo() {
+  hielo.estado = 'hundido';
+  hielo.quieto = 0; hielo.etapa = 0;
+  objetivo = null; vel.set(0, 0, 0);
+  quitarGrieta();
+  const p = operador.position, y = yHielo();
+  // agujero con agua y pedazos de hielo
+  const g = new THREE.Group();
+  g.position.set(p.x, y, p.z);
+  const mats = [];
+  const mat = (o) => { o.transparent = true; mats.push(o); return o; };
+  const agua = new THREE.Mesh(new THREE.CircleGeometry(0.85, 40), mat(new THREE.MeshStandardMaterial({ color: 0x0a3552, roughness: 0.12, metalness: 0.3 })));
+  agua.rotation.x = -Math.PI / 2; agua.position.y = 0.014;
+  const borde = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.08, 40), mat(new THREE.MeshStandardMaterial({ color: 0xe9f6ff, roughness: 0.3 })));
+  borde.rotation.x = -Math.PI / 2; borde.position.y = 0.02;
+  g.add(agua, borde);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + azar(-0.2, 0.2);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(azar(0.18, 0.34), 0.06, azar(0.12, 0.22)), mat(new THREE.MeshStandardMaterial({ color: 0xcfeeff, roughness: 0.15 })));
+    t.position.set(Math.cos(a) * azar(0.9, 1.2), 0.05, Math.sin(a) * azar(0.9, 1.2));
+    t.rotation.set(azar(-0.4, 0.4), a, azar(-0.4, 0.4));
+    t.castShadow = true;
+    g.add(t);
+  }
+  escena.add(g);
+  hielo.agujeros.push({ g, mats, vida: null });
+  operador.position.y = y - 0.3;
+  animar(acciones.fall ? 'fall' : 'idle', 0.1);
+  sonar('chapuzon');
+  estallido(new THREE.Vector3(p.x, y + 0.3, p.z), 0x9fd8ff);
+  sacudida = 0.3;
+  Radio.mostrar('¡El hielo se rompió! Alterna izquierda y derecha muy rápido para salir.', 3500);
+  hielo.progreso = 30; hielo.ultima = null; hielo.tiempo = 6;
+  $('panelHielo').classList.remove('oculto');
+}
+
+function pulsarHielo(lado) {
+  if (hielo.estado !== 'hundido') return;
+  const btn = $(lado === 'L' ? 'btnHieloIzq' : 'btnHieloDer');
+  btn.classList.add('pulsada');
+  setTimeout(() => btn.classList.remove('pulsada'), 80);
+  if (lado === hielo.ultima) { hielo.progreso = Math.max(0, hielo.progreso - 3); return; }
+  hielo.ultima = lado;
+  hielo.progreso = Math.min(100, hielo.progreso + 8);
+  try { Sonido.tono(400 + hielo.progreso * 6, 0.05, 'square', 0.08); } catch (e) { /* sin audio */ }
+  operador.rotation.z = lado === 'L' ? 0.2 : -0.2;
+  if (hielo.progreso >= 100) salirDelAgua();
+}
+['btnHieloIzq', 'btnHieloDer'].forEach((id, i) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); pulsarHielo(i ? 'R' : 'L'); }));
+
+function terminarAgujero() {
+  $('panelHielo').classList.add('oculto');
+  $('frio').style.opacity = 0;
+  operador.rotation.z = 0;
+  const a = hielo.agujeros[hielo.agujeros.length - 1];
+  if (a) a.vida = 4; // se vuelve a congelar en unos segundos
+}
+
+function puntoOrilla() {
+  const a = Math.atan2(operador.position.z - LAGO.z, operador.position.x - LAGO.x);
+  const x = LAGO.x + Math.cos(a) * (LAGO.r + 1.4), z = LAGO.z + Math.sin(a) * (LAGO.r + 1.4);
+  return new THREE.Vector3(x, alturaSuelo(x, z), z);
+}
+
+function salirDelAgua() {
+  hielo.estado = 'saliendo';
+  terminarAgujero();
+  const destino = puntoOrilla();
+  operador.rotation.y = Math.atan2(destino.x - operador.position.x, destino.z - operador.position.z);
+  hielo.salto = { desde: operador.position.clone(), hasta: destino, t: 0 };
+  animar(acciones.jump ? 'jump' : 'idle', 0.1);
+  sonar('salto');
+  estallido(operador.position.clone().setY(yHielo() + 0.3), 0x9fd8ff);
+}
+
+function hundirse() {
+  hielo.estado = 'saliendo';
+  $('panelHielo').classList.add('oculto');
+  sonar('chapuzon');
+  hielo.hundir = { t: 0 };
+}
+
+function actualizarHielo(dt, t) {
+  // pedazos que se vuelven a congelar
+  for (const a of hielo.agujeros.slice()) {
+    if (a.vida === null) continue;
+    a.vida -= dt;
+    a.mats.forEach((m) => { m.opacity = limitar(a.vida / 1.5, 0, 1); });
+    if (a.vida <= 0) { escena.remove(a.g); hielo.agujeros.splice(hielo.agujeros.indexOf(a), 1); }
+  }
+  if (hielo.estado === 'hundido') {
+    hielo.progreso = Math.max(0, hielo.progreso - 22 * dt);
+    hielo.tiempo -= dt;
+    const barra = $('barraHielo');
+    barra.style.width = `${hielo.progreso}%`;
+    barra.style.background = hielo.progreso > 70 ? '#80ffdb' : hielo.progreso > 35 ? '#4cc9f0' : '#ff6b6b';
+    $('tiempoHielo').textContent = `${Math.max(0, hielo.tiempo).toFixed(1)} s`;
+    $('frio').style.opacity = String(limitar(1 - hielo.tiempo / 6, 0, 1) * 0.9);
+    operador.position.y = yHielo() - 0.3 + Math.sin(t * 7) * 0.03;
+    operador.rotation.z *= Math.max(0, 1 - dt * 6);
+    if (hielo.tiempo <= 0) hundirse();
+  } else if (hielo.salto) {
+    const s = hielo.salto;
+    s.t += dt / 0.7;
+    const k = Math.min(1, s.t);
+    operador.position.lerpVectors(s.desde, s.hasta, k);
+    operador.position.y += Math.sin(k * Math.PI) * 1.4;
+    if (k >= 1) {
+      hielo.salto = null; hielo.estado = 'normal';
+      animar('idle');
+      Radio.mostrar('¡Fiu! Saliste del agua helada. Sobre el hielo, no te quedes quieto.', 3000);
+    }
+  } else if (hielo.hundir) {
+    hielo.hundir.t += dt;
+    operador.position.y -= dt * 1.2;
+    if (hielo.hundir.t > 0.8) {
+      hielo.hundir = null;
+      const destino = puntoOrilla();
+      operador.position.copy(destino);
+      terminarAgujero();
+      hielo.estado = 'normal';
+      animar('idle');
+      Radio.mostrar('¡Brrr! Te hundiste y el Duende Pimiento te sacó con su caña de pescar. ¡No te quedes quieto sobre el hielo!', 5000);
+    }
+  }
+}
+
+// =================== MINIMAPA ===================
+const mini = $('minimapa'), mctx = mini.getContext('2d');
+const ESC_MINI = 168 / CERCA_R;
+const aMini = (x, z) => [180 + x * ESC_MINI, 180 + z * ESC_MINI];
+const lineasMini = [
+  ...CAMINOS.map((c) => ({ pts: c.getSpacedPoints(40), ancho: 4 })),
+  ...SALIDAS.map((s) => ({ pts: s.curva.getSpacedPoints(30), ancho: 5 })),
+  { pts: CARRETERA.getSpacedPoints(120), ancho: 6 },
+];
+let miniTimer = 0;
+function dibujarMinimapa() {
+  const c = mctx;
+  c.clearRect(0, 0, 360, 360);
+  c.save();
+  c.beginPath(); c.arc(180, 180, 178, 0, Math.PI * 2); c.clip();
+  c.fillStyle = 'rgba(12, 24, 52, 0.82)'; c.fillRect(0, 0, 360, 360);
+  // caminos
+  c.strokeStyle = 'rgba(205, 218, 238, 0.55)'; c.lineCap = 'round'; c.lineJoin = 'round';
+  lineasMini.forEach((l) => {
+    c.lineWidth = l.ancho; c.beginPath();
+    l.pts.forEach((p, i) => { const [x, y] = aMini(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  });
+  // lago, plaza y cerca
+  let [x, y] = aMini(LAGO.x, LAGO.z);
+  c.fillStyle = '#7cc4ef'; c.beginPath(); c.arc(x, y, LAGO.r * ESC_MINI, 0, Math.PI * 2); c.fill();
+  [x, y] = aMini(0, 0);
+  c.fillStyle = 'rgba(205, 218, 238, 0.7)'; c.beginPath(); c.arc(x, y, 5.6 * ESC_MINI, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#2d8a5a'; c.beginPath(); c.arc(x, y, 1.4 * ESC_MINI, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#a0703f'; c.lineWidth = 4; c.setLineDash([7, 4]);
+  c.beginPath(); c.arc(180, 180, CERCA_R * ESC_MINI, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  // cabañas
+  c.fillStyle = '#c0703c';
+  cajas.forEach((k) => { const [a, b] = aMini(k.minX, k.minZ); c.fillRect(a, b, (k.maxX - k.minX) * ESC_MINI, (k.maxZ - k.minZ) * ESC_MINI); });
+  // fogata (zona segura)
+  [x, y] = aMini(FOGATA.x, FOGATA.z);
+  c.strokeStyle = 'rgba(255, 179, 71, 0.6)'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, FOGATA.r * ESC_MINI, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#ff8a3d'; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
+  // obras
+  barreras.forEach((b) => {
+    [x, y] = aMini(b.x, b.z);
+    c.fillStyle = '#ffb000'; c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x + 8, y + 6); c.lineTo(x - 8, y + 6); c.closePath(); c.fill();
+    c.fillStyle = '#1b1b1b'; c.fillRect(x - 1.2, y - 3, 2.4, 5);
+  });
+  // regalos
+  regalos.forEach((r) => {
+    [x, y] = aMini(r.x, r.z);
+    c.fillStyle = '#ffd23f'; c.fillRect(x - 4, y - 4, 8, 8);
+    c.fillStyle = '#c8102e'; c.fillRect(x - 1, y - 4, 2, 8); c.fillRect(x - 4, y - 1, 8, 2);
+  });
+  // camión
+  [x, y] = aMini(camion.grupo.position.x, camion.grupo.position.z);
+  c.save(); c.translate(x, y); c.rotate(-camion.grupo.rotation.y);
+  c.fillStyle = '#ff7a00'; c.fillRect(-4, -7, 8, 14); c.restore();
+  // lobos cercanos o persiguiendo
+  lobos.forEach((l) => {
+    const d = l.grupo.position.distanceTo(operador.position);
+    if (d > 14 && l.estado !== 'perseguir') return;
+    [x, y] = aMini(l.grupo.position.x, l.grupo.position.z);
+    c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(x, y, 4.5, 0, Math.PI * 2); c.fill();
+  });
+  // jugador
+  [x, y] = aMini(operador.position.x, operador.position.z);
+  c.save(); c.translate(x, y); c.rotate(-operador.rotation.y + Math.PI);
+  c.fillStyle = '#ffffff'; c.strokeStyle = '#0b1530'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke();
+  c.restore();
+  c.restore();
+}
+
+// Ícono del HUD hecho con el mismo modelo 3D
+function iconoModelo(clave, tam = 128) {
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  r.setSize(tam, tam);
+  const s = new THREE.Scene();
+  s.add(new THREE.HemisphereLight(0xffffff, 0x667799, 2.4));
+  const d = new THREE.DirectionalLight(0xffffff, 2.4); d.position.set(2, 3, 4); s.add(d);
+  const o = recursos[clave].scene.clone(true);
+  s.add(o);
+  const caja = new THREE.Box3().setFromObject(o), centro = caja.getCenter(new THREE.Vector3()), t = caja.getSize(new THREE.Vector3()).length();
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+  cam.position.set(centro.x + t * 1.1, centro.y + t * 0.9, centro.z + t * 1.6);
+  cam.lookAt(centro);
+  r.render(s, cam);
+  const url = r.domElement.toDataURL();
+  r.dispose(); r.forceContextLoss();
+  return url;
+}
+
 // =================== CICLO PRINCIPAL ===================
 const reloj = new THREE.Clock();
 const camObjetivo = new THREE.Vector3();
@@ -914,8 +1308,24 @@ function ciclo() {
   auroraMat.uniforms.t.value = t;
 
   if (operador) {
-    if (modo === 'jugando') actualizarOperador(dt);
+    if (modo === 'jugando' && hielo.estado === 'normal') actualizarOperador(dt);
+    actualizarHielo(dt, t);
     mezclador.update(dt);
+    // Obras: luces que parpadean y aviso al acercarse
+    barreras.forEach((b, i) => {
+      const encendida = Math.sin(t * 6 + i) > 0;
+      b.luces.forEach((l, k) => { const on = k % 2 ? encendida : !encendida; l.foco.visible = on; l.b.visible = on; });
+      if (modo !== 'jugando') return;
+      const d = Math.hypot(b.x - operador.position.x, b.z - operador.position.z);
+      if (d < 4.5 && !b.avisado) {
+        b.avisado = true;
+        Radio.mostrar(b.mensaje || 'Zona en construcción: por aquí todavía no se puede pasar. Siga su camino.', 3800);
+      } else if (d > 9) b.avisado = false;
+    });
+    if (modo === 'jugando') {
+      miniTimer -= dt;
+      if (miniTimer <= 0) { dibujarMinimapa(); miniTimer = 1 / 12; }
+    }
     actualizarLobos(dt, t);
     actualizarRegalos(dt, t);
     actualizarCamion(dt);
@@ -954,6 +1364,11 @@ function ciclo() {
       camObjetivo.copy(operador.position).add(new THREE.Vector3(0, 6.2, 7.6));
       camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * 4));
       camara.lookAt(operador.position.x, operador.position.y + 0.8, operador.position.z);
+      if (sacudida > 0.001) {
+        camara.position.x += azar(-1, 1) * sacudida;
+        camara.position.y += azar(-1, 1) * sacudida;
+        sacudida *= Math.max(0, 1 - dt * 6);
+      }
     } else {
       anguloMenu += dt * 0.07;
       camara.position.set(Math.cos(anguloMenu) * 21, 8.5, Math.sin(anguloMenu) * 21);
@@ -976,7 +1391,8 @@ async function iniciar() {
     recursos[k] = await cargador.loadAsync(`assets/${ruta}.glb`);
   }));
   construirMundo();
-  window.__demo = { operador, lobos, camion, estado: () => ({ modo, recogidos }) }; // para pruebas
+  $('iconoRegalo').src = iconoModelo('regaloA');
+  window.__demo = { operador, lobos, camion, hielo, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');
   $('menu').classList.remove('oculto');

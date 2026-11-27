@@ -28,7 +28,7 @@ class MenuScene extends Phaser.Scene {
 
     const llaves = Object.keys(Progreso.datos.llaves).length;
     txt(this, 480, 430,
-      `★ ${Progreso.totalEstrellas()}/${NIVELES.length * 3}    Llaves ${llaves}/${NIVELES.length}    Regalos ${Progreso.datos.regalos.length}/${TOTAL_REGALOS}`,
+      `Estrellas ${Progreso.totalEstrellas()}/${NIVELES.length * 3}    Llaves ${llaves}/${NIVELES.length}    Regalos ${Progreso.datos.regalos.length}/${TOTAL_REGALOS}`,
       16, '#ffd60a').setDepth(810);
 
     let confirmar = false;

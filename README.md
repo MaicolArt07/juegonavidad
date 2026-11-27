@@ -1,4 +1,4 @@
-# juegonavidad — Operación Nochebuena 🎄
+# juegonavidad — Operación Nochebuena
 
 Juego navideño para el navegador, hecho con **JavaScript, HTML, CSS** y la librería **[Phaser 3](https://phaser.io/)**.
 

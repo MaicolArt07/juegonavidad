@@ -39,7 +39,7 @@ const Sonido = {
   aplicarSilencio() {
     if (this.maestro) this.maestro.gain.value = Progreso.datos.silencio ? 0 : 1;
     const btn = document.getElementById('btnSonido');
-    if (btn) btn.textContent = Progreso.datos.silencio ? '🔇' : '🔊';
+    if (btn) btn.innerHTML = Progreso.datos.silencio ? ICONO_SILENCIO : ICONO_SONIDO;
   },
 
   alternar() {
@@ -236,6 +236,10 @@ const Sonido = {
     }
   },
 };
+
+// Íconos dibujados en SVG (sin emojis)
+const ICONO_SONIDO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const ICONO_SILENCIO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 
 const N = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 };
 const MELODIA = [

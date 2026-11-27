@@ -141,7 +141,10 @@ class MapaScene extends Phaser.Scene {
       // Nombre de la zona
       const cartel = txt(this, n.x, n.y - img.height - 18, n.nombre, 15, '#ffffff').setDepth(n.y + 1);
       const e = Progreso.estrellas(n.id);
-      txt(this, n.x, cartel.y - 20, '★'.repeat(e) + '☆'.repeat(3 - e), 15, '#ffd60a').setDepth(n.y + 1);
+      for (let s = 0; s < 3; s++) {
+        const est = this.add.image(n.x - 18 + s * 18, cartel.y - 22, 'estrella').setScale(0.4).setDepth(n.y + 1);
+        if (s >= e) est.setTint(0x333344);
+      }
       // Círculo brillante en la entrada
       const marca = this.add.image(n.entrada[0], n.entrada[1], 'brillo').setTint(Progreso.desbloqueado(i) ? 0xffd60a : 0x888888)
         .setScale(0.9, 0.35).setAlpha(0.5).setDepth(-50).setBlendMode(Phaser.BlendModes.ADD);
@@ -477,7 +480,7 @@ class MapaScene extends Phaser.Scene {
     if (n.id === 'fortaleza') estadoLlave = Progreso.datos.completo ? '¡Papá Noel rescatado!' : '¡Rescata a Papá Noel!';
     else estadoLlave = Progreso.tieneLlave(n.id) ? 'Llave: ENCONTRADA' : 'Llave: escondida aquí';
     this.avisoNombre.setText(`ENTER: entrar a ${n.nombre}`);
-    this.avisoInfo.setText(`${n.mecanica}   ·   ${'★'.repeat(e)}${'☆'.repeat(3 - e)}   ·   ${estadoLlave}`);
+    this.avisoInfo.setText(`${n.mecanica}   ·   Estrellas ${e}/3   ·   ${estadoLlave}`);
     this.aviso.setVisible(true).setScale(0.8);
     this.tweens.add({ targets: this.aviso, scale: 1, duration: 200, ease: 'Back.easeOut' });
   }

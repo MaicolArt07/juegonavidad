@@ -78,6 +78,9 @@ body {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   z-index: 11;
   transition: transform 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 #btnSonido:hover {

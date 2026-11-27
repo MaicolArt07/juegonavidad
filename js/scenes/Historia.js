@@ -60,7 +60,7 @@ class HistoriaScene extends Phaser.Scene {
     this.texto = this.add.text(52, 428, '', {
       fontFamily: FUENTE, fontSize: '20px', color: '#ffffff', wordWrap: { width: 850 }, lineSpacing: 6,
     }).setDepth(702);
-    this.indicador = txt(this, 918, 512, '▶', 18, '#ffd60a').setDepth(702);
+    this.indicador = this.add.triangle(918, 512, 0, 0, 0, 18, 15, 9, 0xffd60a).setDepth(702);
     txt(this, 930, 20, 'ESC: saltar historia', 13, '#ffffff').setOrigin(1, 0.5).setAlpha(0.7).setDepth(702);
 
     this.input.on('pointerdown', () => this.avanzar());
