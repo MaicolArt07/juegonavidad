@@ -2,19 +2,79 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Operación Nochebuena</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 L50 30 H42 L56 50 H8 L22 30 H14 Z' fill='%232d6a4f'/%3E%3Crect x='28' y='50' width='8' height='10' fill='%235c3a21'/%3E%3Ccircle cx='32' cy='6' r='5' fill='%23ffd60a'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Russo+One&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/estilos.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="demo3d/css/demo.css">
 </head>
 <body>
-  <!-- Aquí Phaser dibuja el juego -->
-  <div id="juego"></div>
+  <canvas id="lienzo"></canvas>
 
-  <!-- Mensajes por radio (HTML + CSS encima del juego) -->
+  <!-- Pantalla de carga -->
+  <div id="carga" class="capa">
+    <div class="carga-titulo">Operación Nochebuena</div>
+    <div class="barra"><div id="barraCarga"></div></div>
+    <div id="textoCarga">Cargando el Polo Norte...</div>
+  </div>
+
+  <!-- Menú principal -->
+  <div id="menu" class="capa oculto">
+    <div class="panel-menu">
+      <div class="etiqueta">Una aventura navideña</div>
+      <h1>Operación<br><span>Nochebuena</span></h1>
+      <p class="descripcion">El Gruñón secuestró a Papá Noel. Como operador del taller, recorre el Polo Norte, encuentra los regalos perdidos y esquiva a los lobos del bosque.</p>
+      <button id="btnJugar" class="boton principal">Comenzar</button>
+      <button id="btnAyuda" class="boton">Cómo jugar</button>
+      <div class="nota-demo">Mundo 3D · los niveles se están construyendo</div>
+    </div>
+    <div class="creditos">Modelos 3D: Kenney (CC0) · Motor: Three.js</div>
+  </div>
+
+  <!-- Ayuda -->
+  <div id="ayuda" class="capa oculto">
+    <div class="panel-ayuda">
+      <h2>Cómo jugar</h2>
+      <ul>
+        <li><b>Moverse:</b> flechas o WASD · en el teléfono, el joystick de la izquierda</li>
+        <li><b>Correr:</b> mantén Shift · en el teléfono, lleva el joystick hasta el borde</li>
+        <li><b>Caminar con el mouse:</b> haz click en el suelo</li>
+        <li><b>Regalos:</b> camina sobre ellos para recogerlos</li>
+        <li><b>Lobos:</b> si te ven, corre a la fogata o a la plaza del árbol: ahí no entran</li>
+        <li><b>Lago congelado:</b> no te quedes quieto sobre el hielo. Si se rompe, alterna izquierda y derecha muy rápido para salir</li>
+        <li><b>Mapa:</b> arriba a la derecha. La cerca marca el límite; los caminos con obras todavía están en construcción</li>
+      </ul>
+      <button id="btnCerrarAyuda" class="boton principal">Entendido</button>
+    </div>
+  </div>
+
+  <!-- HUD del juego -->
+  <div id="hud" class="oculto">
+    <div class="contador"><img id="iconoRegalo" alt=""><span id="textoRegalos">0 / 6</span></div>
+    <canvas id="minimapa" width="360" height="360"></canvas>
+    <div id="alertaLobo" class="alerta oculto">¡Un lobo te persigue! Corre a la fogata o a la plaza</div>
+    <div class="ayuda-teclas">WASD / flechas para moverte · Shift para correr · click para caminar</div>
+  </div>
+
+  <!-- Hielo roto: alternar izquierda y derecha para salir -->
+  <div id="panelHielo" class="oculto">
+    <div class="hielo-titulo">¡Te hundes en el agua helada!</div>
+    <div class="hielo-texto">Alterna izquierda y derecha lo más rápido que puedas</div>
+    <div class="hielo-botones">
+      <button id="btnHieloIzq" class="tecla-hielo" aria-label="Izquierda"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div id="tiempoHielo">6.0 s</div>
+      <button id="btnHieloDer" class="tecla-hielo" aria-label="Derecha"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M9 4 L17 12 L9 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="hielo-barra"><div id="barraHielo"></div></div>
+  </div>
+  <div id="frio"></div>
+
+  <!-- Joystick táctil -->
+  <div id="joystick" class="oculto"><div id="palanca"></div></div>
+
+  <!-- Mensajes por radio -->
   <div id="radio" aria-live="polite">
     <div class="radio-icono"><svg viewBox="0 0 32 32" width="30" height="30"><rect x="3" y="11" width="26" height="17" rx="4" fill="#ffd60a"/><line x1="8" y1="11" x2="22" y2="3" stroke="#ffd60a" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="19.5" r="4.5" fill="#1d3557"/><rect x="18" y="15" width="8" height="2.5" rx="1" fill="#1d3557"/><rect x="18" y="20" width="8" height="2.5" rx="1" fill="#1d3557"/></svg></div>
     <div>
@@ -23,27 +83,22 @@
     </div>
   </div>
 
-  <!-- Botón de sonido -->
-  <button id="btnSonido" title="Música y sonido (activar / silenciar)"></button>
+  <button id="btnSonido" title="Música y sonido"></button>
 
-  <!-- Librería: Phaser 3 -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
-
-  <!-- Código del juego (el orden importa) -->
+  <!-- Sonido (el mismo del juego 2D) -->
   <script src="js/progreso.js"></script>
   <script src="js/sonido.js"></script>
-  <script src="js/utilidades.js"></script>
-  <script src="js/scenes/Boot.js"></script>
-  <script src="js/scenes/Menu.js"></script>
-  <script src="js/scenes/Historia.js"></script>
-  <script src="js/scenes/Mapa.js"></script>
-  <script src="js/scenes/MapaExploracion.js"></script>
-  <script src="js/scenes/Taller.js"></script>
-  <script src="js/scenes/Bosque.js"></script>
-  <script src="js/scenes/Arbol.js"></script>
-  <script src="js/scenes/Fortaleza.js"></script>
-  <script src="js/scenes/Resultado.js"></script>
-  <script src="js/scenes/Final.js"></script>
-  <script src="js/main.js"></script>
+  <script>Progreso.cargar();</script>
+
+  <!-- Three.js -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="demo3d/js/demo.js"></script>
 </body>
 </html>

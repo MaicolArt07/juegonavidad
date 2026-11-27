@@ -1,13 +1,26 @@
 # juegonavidad — Operación Nochebuena
 
-Juego navideño para el navegador, hecho con **JavaScript, HTML, CSS** y la librería **[Phaser 3](https://phaser.io/)**.
+Juego navideño en **3D** para el navegador, hecho con **JavaScript, HTML, CSS** y **[Three.js](https://threejs.org/)**.
 
-Eres el **operador del taller del Polo Norte**. El Gruñón secuestró a Papá Noel y cerró los caminos con candados. Recorre el mapa, supera cada zona, encuentra las **llaves escondidas** y ¡salva la Navidad!
+Eres el **operador del taller del Polo Norte**. El Gruñón secuestró a Papá Noel. Recorre el pueblo nevado, recupera los regalos perdidos, esquiva a los lobos del bosque y cuidado con el lago congelado.
 
-## Cómo jugar
+**Jugar en línea:** https://maicolart07.github.io/juegonavidad/
+
+> Los niveles (Taller, Bosque, Árbol Gigante y Fortaleza) se están pasando a 3D. Mientras tanto, la versión 2D anterior sigue disponible en `clasico.html`.
+
+## Juego 3D (principal)
+
+- `index.html`: página del juego 3D.
+- `demo3d/js/demo.js`: todo el mundo 3D (terreno, personaje, lobos, camión DeltaX, hielo, minimapa).
+- `demo3d/assets/`: modelos 3D de **Kenney** (licencia CC0, libre para cualquier uso).
+- Se abre por el enlace de arriba o con un servidor local; con doble clic al archivo no carga los modelos.
+
+## Versión 2D clásica
+
+### Cómo jugar la versión 2D
 
 1. Descarga o clona el repositorio.
-2. Abre `index.html` con doble clic. Necesita internet para cargar Phaser y las fuentes.
+2. Abre `clasico.html` con doble clic. Necesita internet para cargar Phaser y las fuentes.
 
 ### Controles
 

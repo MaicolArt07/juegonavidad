@@ -29,7 +29,7 @@ const sonar = (n) => { try { Sonido.efecto(n); } catch (e) { /* sin audio */ } }
 
 // =================== RENDER ===================
 const renderer = new THREE.WebGLRenderer({ canvas: $('lienzo'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, esTactil ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -64,6 +64,16 @@ luna.shadow.bias = -0.0004;
 luna.shadow.normalBias = 0.03;
 escena.add(luna, luna.target);
 const DIR_LUNA = new THREE.Vector3(-30, 45, -25);
+// Base de la luz de la luna para alinear la sombra a sus píxeles (evita el parpadeo de sombras)
+const ejeLuz = DIR_LUNA.clone().normalize();
+const ejeDer = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), ejeLuz).normalize();
+const ejeArr = new THREE.Vector3().crossVectors(ejeLuz, ejeDer);
+function sombraEstable(p) {
+  const texel = (luna.shadow.camera.right - luna.shadow.camera.left) / luna.shadow.mapSize.x;
+  const a = Math.round(p.dot(ejeDer) / texel) * texel;
+  const b = Math.round(p.dot(ejeArr) / texel) * texel;
+  return new THREE.Vector3().addScaledVector(ejeDer, a).addScaledVector(ejeArr, b).addScaledVector(ejeLuz, p.dot(ejeLuz));
+}
 
 // Texturas pintadas en canvas
 function texturaCanvas(w, h, dibujar) {
@@ -315,8 +325,8 @@ function cabana(x, z, { fondo = 2, escala = 1.6, rot = 0, corona = false, chimen
   for (let j = 0; j < fondo; j++) {
     pieza(j % 2 ? 'pared' : 'ventana', 1, 0, j, Math.PI / 2);
     pieza(j % 2 ? 'ventana' : 'pared', 0, 0, j, -Math.PI / 2);
-    pieza('techo', 0, 1, j, Math.PI);
-    pieza(chimenea && j === 0 ? 'techoChimenea' : 'techo', 1, 1, j, 0);
+    pieza('techo', 0, 1 + j * 0.006, j, Math.PI);
+    pieza(chimenea && j === 0 ? 'techoChimenea' : 'techo', 1, 1.003 + j * 0.006, j, 0);
   }
   g.position.set(-0.5, 0, -(fondo - 1) / 2);
   exterior.scale.setScalar(escala);
@@ -328,10 +338,9 @@ function cabana(x, z, { fondo = 2, escala = 1.6, rot = 0, corona = false, chimen
   exterior.traverse((o) => {
     if (!o.isMesh) return;
     o.material = o.material.clone();
-    o.material.transparent = true;
     mats.push(o.material);
   });
-  cabanas.push({ x, z, radio: Math.max(fondo, 2) * escala * 0.75, mats, opacidad: 1 });
+  cabanas.push({ x, z, radio: Math.max(fondo, 2) * escala * 0.75, mats, opacidad: 1, transparente: false });
   // luz cálida dentro (se ve por las ventanas)
   const luz = new THREE.PointLight(0xffb36b, 6, 6 * escala, 2);
   luz.position.set(0, 0.55, 0);
@@ -408,8 +417,6 @@ function crearFogata() {
   g.add(l1, l2);
   const luz = new THREE.PointLight(0xff8a3d, 22, 14, 2);
   luz.position.y = 0.9;
-  luz.castShadow = !esTactil;
-  luz.shadow.mapSize.set(512, 512);
   g.add(luz);
   const b = brillo(0xff9a40, 3);
   b.position.y = 0.7;
@@ -656,7 +663,7 @@ function construirMundo() {
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    farol(Math.cos(a) * 5.9, Math.sin(a) * 5.9, i % 2 === 0 || !esTactil);
+    farol(Math.cos(a) * 5.9, Math.sin(a) * 5.9, i % 2 === 0);
   }
   poner('muneco', 3.2, 6.2, { rot: -0.6, escala: 1.6 }); obstaculos.push({ x: 3.2, z: 6.2, r: 0.6 });
   poner('trineo', -3.5, -6.5, { rot: 0.8, escala: 1.6 });
@@ -678,7 +685,7 @@ function construirMundo() {
       if (i === 0) return;
       const t = c.getTangentAt(i / (pts.length - 1));
       const lado = i % 2 ? 1 : -1;
-      farol(p.x - t.z * 1.3 * lado, p.z + t.x * 1.3 * lado, !esTactil && ci === 2 && i % 2 === 0);
+      farol(p.x - t.z * 1.3 * lado, p.z + t.x * 1.3 * lado, false);
     });
   });
 
@@ -1299,11 +1306,26 @@ function iconoModelo(clave, tam = 128) {
 
 // =================== CICLO PRINCIPAL ===================
 const reloj = new THREE.Clock();
+const medidor = { tiempo: 0, cuadros: 0, revisado: false };
+function ajustarCalidad(dt) {
+  if (medidor.revisado || modo !== 'jugando') return;
+  medidor.tiempo += dt; medidor.cuadros++;
+  if (medidor.tiempo < 4) return;
+  medidor.revisado = true;
+  const fps = medidor.cuadros / medidor.tiempo;
+  if (fps < 45) {
+    renderer.setPixelRatio(1);
+    composer.setPixelRatio(1);
+    composer.setSize(innerWidth, innerHeight);
+    if (fps < 30) bloom.enabled = false;
+  }
+}
 const camObjetivo = new THREE.Vector3();
 let anguloMenu = 0.6;
 
 function ciclo() {
   const dt = Math.min(reloj.getDelta(), 0.05);
+  ajustarCalidad(dt);
   const t = reloj.elapsedTime;
   auroraMat.uniforms.t.value = t;
 
@@ -1352,7 +1374,13 @@ function ciclo() {
         const dist = Math.hypot(p.x + sx * k - cb.x, p.z + sz * k - cb.z);
         const tapa = k > 0.05 && dist < cb.radio + 0.6;
         cb.opacidad += ((tapa ? 0.15 : 1) - cb.opacidad) * Math.min(1, dt * 8);
-        cb.mats.forEach((m) => { m.opacity = cb.opacidad; m.depthWrite = cb.opacidad > 0.95; });
+        const transparente = cb.opacidad < 0.985;
+        if (transparente !== cb.transparente) {
+          cb.transparente = transparente;
+          cb.mats.forEach((m) => { m.transparent = transparente; m.depthWrite = !transparente; m.needsUpdate = true; });
+          if (!transparente) cb.opacidad = 1;
+        }
+        if (transparente) cb.mats.forEach((m) => { m.opacity = cb.opacidad; });
       });
     }
 
@@ -1375,8 +1403,9 @@ function ciclo() {
       camara.lookAt(0, 2.2, 0);
     }
     const foco = modo === 'jugando' ? operador.position : new THREE.Vector3(0, 0, 0);
-    luna.position.copy(foco).add(DIR_LUNA);
-    luna.target.position.copy(foco);
+    const fijo = sombraEstable(foco);
+    luna.position.copy(fijo).add(DIR_LUNA);
+    luna.target.position.copy(fijo);
     actualizarNieve(dt, camara.position);
   }
   cielo.position.copy(camara.position);
@@ -1388,7 +1417,7 @@ function ciclo() {
 async function iniciar() {
   try { await document.fonts.ready; } catch (e) { /* sigue */ }
   await Promise.all(Object.entries(MODELOS).map(async ([k, ruta]) => {
-    recursos[k] = await cargador.loadAsync(`assets/${ruta}.glb`);
+    recursos[k] = await cargador.loadAsync(new URL(`../assets/${ruta}.glb`, import.meta.url).href);
   }));
   construirMundo();
   $('iconoRegalo').src = iconoModelo('regaloA');
