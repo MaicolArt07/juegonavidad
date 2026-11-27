@@ -70,6 +70,63 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
 }
 #iconoRegalo { width: 34px; height: 34px; margin: -6px 0; object-fit: contain; }
 
+.separador { width: 1px; height: 22px; background: var(--borde); margin: 0 4px; }
+#llavesMapa { display: flex; gap: 4px; }
+#llavesMapa img { width: 30px; height: 30px; margin: -4px 0; object-fit: contain; opacity: 0.25; filter: grayscale(1); transition: opacity 0.4s, filter 0.4s; }
+#llavesMapa img.tiene { opacity: 1; filter: none; }
+
+/* ---- Aviso de zona ---- */
+#avisoZona {
+  position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 18px;
+  padding: 14px 16px 14px 22px; border-radius: 16px; background: var(--vidrio); border: 1px solid rgba(255, 227, 163, 0.45);
+  backdrop-filter: blur(12px); transition: opacity 0.3s; max-width: calc(100vw - 32px);
+}
+#avisoZona .boton { width: auto; margin: 0; padding: 12px 22px; }
+#zonaNombre { font-family: 'Cinzel', serif; font-weight: 800; font-size: 20px; color: var(--oro-claro); }
+#zonaInfo { font-size: 13px; color: var(--suave); margin-top: 3px; }
+
+/* ---- Interfaz de nivel ---- */
+#hudNivel { position: fixed; inset: 0; z-index: 10; pointer-events: none; transition: opacity 0.4s; }
+#nivelVidas { position: absolute; top: 18px; left: 18px; display: flex; gap: 6px; color: #ff4d5e; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); }
+#nivelVidas .apagado { color: rgba(255, 255, 255, 0.2); }
+#nivelCentro { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-weight: 800; font-size: 22px; text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7); white-space: nowrap; }
+#nivelDerecha { position: absolute; top: 20px; right: 132px; font-weight: 600; font-size: 17px; text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7); }
+#nivelAviso { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 20px; background: var(--vidrio); font-size: 14px; font-weight: 600; color: var(--oro-claro); white-space: nowrap; transition: opacity 0.3s; }
+#nivelLlave { position: absolute; top: 10px; right: 72px; width: 52px; height: 52px; padding: 6px; border-radius: 50%; background: var(--vidrio); border: 1px solid var(--borde); opacity: 0.35; filter: grayscale(1); transition: all 0.4s; }
+#nivelLlave.encontrada { opacity: 1; filter: none; border-color: var(--oro); box-shadow: 0 0 22px rgba(255, 210, 63, 0.6); animation: llavePop 0.5s; }
+@keyframes llavePop { 50% { transform: scale(1.35); } }
+#contJefe { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); text-align: center; }
+.jefe-nombre { font-family: 'Cinzel', serif; font-weight: 800; color: #e0aaff; letter-spacing: 2px; font-size: 14px; margin-bottom: 4px; text-shadow: 0 2px 8px #000; }
+.jefe-barra { width: min(360px, 60vw); height: 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); border: 1px solid #e0aaff; overflow: hidden; }
+#barraJefe { height: 100%; width: 100%; background: linear-gradient(90deg, #7b2cbf, #c77dff); transition: width 0.25s; }
+#btnSalirNivel { position: absolute; top: 14px; right: 18px; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--borde); background: var(--vidrio); color: #fff; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+#btnAccion { position: fixed; right: 28px; bottom: 90px; z-index: 15; width: 86px; height: 86px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); background: rgba(224, 49, 63, 0.7); color: #fff; display: flex; align-items: center; justify-content: center; touch-action: manipulation; transition: opacity 0.3s; }
+#btnAccion:active { transform: scale(0.92); }
+
+/* ---- Presentación, resultado y final ---- */
+#introNivel, #resultado, #final { justify-content: center; background: rgba(5, 10, 26, 0.55); z-index: 24; }
+.panel-ayuda li { list-style: none; }
+.panel-resultado { text-align: center; }
+#resNivel { color: var(--suave); margin: -8px 0 14px; letter-spacing: 1px; }
+#resEstrellas { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+#resEstrellas svg { width: 54px; height: 54px; color: rgba(255, 255, 255, 0.15); }
+#resEstrellas svg.llena { color: var(--oro); filter: drop-shadow(0 0 10px rgba(255, 210, 63, 0.7)); animation: llavePop 0.5s backwards; }
+#resMensaje { margin-bottom: 12px; font-weight: 600; }
+#resLlave { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; color: var(--suave); font-size: 14px; }
+#resLlave img { width: 40px; height: 40px; }
+#resLlave.no img { filter: grayscale(1); opacity: 0.35; }
+#resCamion { position: relative; height: 64px; margin-bottom: 18px; overflow: hidden; border-radius: 12px; background: rgba(255, 122, 0, 0.12); border: 1px solid rgba(255, 122, 0, 0.35); display: flex; align-items: center; justify-content: center; }
+#resCamion span { font-weight: 800; color: #ffa040; letter-spacing: 1px; font-size: 14px; position: relative; z-index: 1; }
+#resCamion img { position: absolute; height: 56px; left: -120px; top: 4px; animation: camionPasa 3s ease-in-out forwards; }
+#resCamion.oculto { display: none; }
+@keyframes camionPasa { 0% { left: -130px; } 45%, 60% { left: calc(50% - 160px); } 100% { left: 110%; } }
+.res-botones { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.res-botones .boton { width: auto; min-width: 170px; margin: 0; }
+#finalDatos { margin: 6px 0 20px; color: var(--oro-claro); font-weight: 600; }
+#final .boton { margin: 0 auto; }
+#fundido { position: fixed; inset: 0; z-index: 40; background: #050a1a; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+#fundido.activo { opacity: 1; }
+
 /* ---- Minimapa ---- */
 #minimapa {
   position: absolute; top: 16px; right: 16px; width: 180px; height: 180px; border-radius: 50%;
@@ -125,5 +182,9 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
   .descripcion { font-size: 14px; margin-bottom: 20px; }
   .ayuda-teclas { display: none; }
   #minimapa { width: 120px; height: 120px; top: 12px; right: 12px; }
+  #avisoZona { bottom: 175px; padding: 10px 12px 10px 16px; }
+  #zonaNombre { font-size: 16px; }
+  #nivelDerecha { top: 64px; right: auto; left: 18px; font-size: 14px; }
+  #nivelCentro { font-size: 17px; top: 22px; }
   .creditos { right: auto; left: 16px; bottom: 8px; }
 }

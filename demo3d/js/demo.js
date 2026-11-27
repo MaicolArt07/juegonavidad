@@ -7,6 +7,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { NivelTaller } from './niveles/taller.js';
+import { NivelBosque } from './niveles/bosque.js';
+import { NivelArbol } from './niveles/arbol.js';
+import { NivelFortaleza, crearSanta } from './niveles/fortaleza.js';
+import { crearLlave } from './niveles/base.js';
 
 const $ = (id) => document.getElementById(id);
 const esTactil = matchMedia('(pointer: coarse)').matches;
@@ -42,12 +47,14 @@ const camara = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 50
 camara.position.set(20, 10, 20);
 
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(escena, camara));
+const pasoRender = new RenderPass(escena, camara);
+composer.addPass(pasoRender);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.55, 0.8);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 addEventListener('resize', () => {
+  nivelActual?.redimensionar();
   camara.aspect = innerWidth / innerHeight;
   camara.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
@@ -211,9 +218,10 @@ const CARRETERA = curva([[0, -17], [13, -16], [19, -4], [18, 10], [9, 18], [-4, 
 // Límite del mapa (cerca) y salidas cerradas por obras
 const CERCA_R = 44;
 const SALIDAS = [
-  { pts: [[17, 28], [19.5, 32.5], [22, 36.5], [24.5, 40.5], [27.5, 46]], barrera: [21, 35] },
-  { pts: [[19, -4], [26, -5.5], [33, -6.5], [40, -7.5], [47, -8.5]], barrera: [32, -6.4] },
-  { pts: [[-21, 4], [-28, 5], [-34, 6], [-40, 6.5], [-47, 7]], barrera: [-33, 5.9] },
+  { pts: [[17, 28], [19.5, 32.5], [22, 36.5], [24.5, 40.5], [27.5, 46]], barrera: [21, 35], nivel: 1 },
+  { pts: [[19, -4], [26, -5.5], [33, -6.5], [40, -7.5], [47, -8.5]], barrera: [32, -6.4], nivel: 2 },
+  { pts: [[-21, 4], [-28, 5], [-34, 6], [-40, 6.5], [-47, 7]], barrera: [-33, 5.9], nivel: 3 },
+  { pts: [[0, -17], [0, -23], [0, -30], [0, -37], [0, -46]], barrera: [0, -29.5], obras: true },
 ];
 SALIDAS.forEach((s) => { s.curva = curva(s.pts); });
 
@@ -266,6 +274,8 @@ const MODELOS = {
   pared: 'navidad/cabin-wall', puerta: 'navidad/cabin-doorway', ventana: 'navidad/cabin-window-a', paredCorona: 'navidad/cabin-wall-wreath',
   techo: 'navidad/cabin-roof-snow', techoChimenea: 'navidad/cabin-roof-snow-chimney',
   operador: 'personajes/character-worker',
+  calcetin: 'navidad/sock-red-cane', cascanueces: 'navidad/nutcracker', farolColgante: 'navidad/lantern-hanging',
+  guirnalda: 'navidad/lights-colored', corona: 'navidad/wreath-decorated',
 };
 const recursos = {};
 const manager = new THREE.LoadingManager();
@@ -600,7 +610,7 @@ const texObras = texturaCanvas(512, 256, (c, w, h) => {
   c.font = '800 54px Montserrat, sans-serif'; c.fillText('EN CONSTRUCCIÓN', 300, 100);
   c.font = '600 40px Montserrat, sans-serif'; c.fillText('Siga su camino', 300, 170);
 });
-function crearBarrera(x, z, angulo) {
+function crearBarrera(x, z, angulo, { tex = texObras, mensaje = null } = {}) {
   const g = new THREE.Group();
   g.position.set(x, alturaSuelo(x, z), z);
   g.rotation.y = angulo;
@@ -618,7 +628,7 @@ function crearBarrera(x, z, angulo) {
   });
   // cartel
   add(new THREE.BoxGeometry(0.08, 1.9, 0.08), gris, 2.6, 0.95, -0.2);
-  const cartelObras = add(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ map: texObras, roughness: 0.6, emissive: 0xffffff, emissiveMap: texObras, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 2.6, 1.55, -0.16);
+  const cartelObras = add(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 2.6, 1.55, -0.16);
   cartelObras.castShadow = false;
   // luces de aviso que parpadean
   const luces = [-1.25, 1.25].map((px) => {
@@ -628,10 +638,28 @@ function crearBarrera(x, z, angulo) {
   });
   escena.add(g);
   // colisión a lo ancho del camino
+  const obs = [];
   for (let k = -2.2; k <= 2.2; k += 0.45) {
-    obstaculos.push({ x: x + Math.cos(angulo) * k, z: z - Math.sin(angulo) * k, r: 0.35 });
+    const o = { x: x + Math.cos(angulo) * k, z: z - Math.sin(angulo) * k, r: 0.35 };
+    obstaculos.push(o); obs.push(o);
   }
-  barreras.push({ x, z, luces, avisado: false });
+  const b = { x, z, luces, avisado: false, g, obs, mensaje };
+  barreras.push(b);
+  return b;
+}
+
+// Cartel rojo de camino cerrado con candado
+function texCandado(texto) {
+  return texturaCanvas(512, 256, (c, w, h) => {
+    c.fillStyle = '#b5121b'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ffffff'; c.lineWidth = 12; c.strokeRect(10, 10, w - 20, h - 20);
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 12; c.beginPath(); c.arc(82, 100, 26, Math.PI, 0); c.stroke();
+    c.fillStyle = '#ffd23f'; c.fillRect(46, 100, 72, 64);
+    c.fillStyle = '#b5121b'; c.beginPath(); c.arc(82, 125, 9, 0, Math.PI * 2); c.fill(); c.fillRect(78, 127, 8, 22);
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 60px Montserrat, sans-serif'; c.fillText('CERRADO', 316, 92);
+    c.font = '600 24px Montserrat, sans-serif'; c.fillText(texto, 316, 168);
+  });
 }
 
 // =================== CONSTRUIR EL MUNDO ===================
@@ -696,11 +724,10 @@ function construirMundo() {
     let mejorU = 0, dm = Infinity;
     for (let u = 0; u <= 1; u += 0.01) { const p = s.curva.getPointAt(u); const d = Math.hypot(p.x - bx, p.z - bz); if (d < dm) { dm = d; mejorU = u; } }
     const t = s.curva.getTangentAt(mejorU);
-    crearBarrera(bx, bz, Math.atan2(t.x, t.z));
+    s.angulo = Math.atan2(t.x, t.z);
+    if (s.obras) crearBarrera(bx, bz, s.angulo);
   });
-  // El Taller todavía se está construyendo en 3D
-  crearBarrera(6.0, -8.95, Math.PI / 2);
-  barreras[barreras.length - 1].mensaje = 'El Taller de Juguetes se está construyendo en 3D. ¡Muy pronto podrás entrar!';
+  prepararZonas();
 
   // Rocas y montones de nieve
   const r = semilla(77);
@@ -801,6 +828,8 @@ function animar(nombre, fundido = 0.25) {
 const teclas = {};
 addEventListener('keydown', (e) => {
   teclas[e.code] = true;
+  if ((e.code === 'Enter' || e.code === 'KeyE') && modo === 'jugando' && zonaCerca) entrarNivel(zonaCerca.indice);
+  if (e.code === 'Escape' && modo === 'nivel' && $('resultado').classList.contains('oculto')) salirNivel();
   if (!e.repeat && hielo.estado === 'hundido') {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') pulsarHielo('L');
     if (e.code === 'ArrowRight' || e.code === 'KeyD') pulsarHielo('R');
@@ -978,12 +1007,8 @@ function atrapado() {
   if (atrapando) return;
   atrapando = true;
   sonar('golpe'); sonar('grunido');
-  const flash = document.createElement('div');
-  flash.style.cssText = 'position:fixed;inset:0;background:rgba(180,0,20,0.45);z-index:25;transition:opacity .9s;pointer-events:none';
-  document.body.appendChild(flash);
-  setTimeout(() => { flash.style.opacity = '0'; }, 120);
+  destello('rgba(180,0,20,0.45)');
   setTimeout(() => {
-    flash.remove();
     const destino = ZONAS_SEGURAS.reduce((a, b) => (Math.hypot(b.x - operador.position.x, b.z - operador.position.z) < Math.hypot(a.x - operador.position.x, a.z - operador.position.z) ? b : a));
     operador.position.set(destino.x + 1.5, 0, destino.z + 1.5);
     operador.position.y = alturaSuelo(operador.position.x, operador.position.z);
@@ -1286,23 +1311,249 @@ function dibujarMinimapa() {
 }
 
 // Ícono del HUD hecho con el mismo modelo 3D
-function iconoModelo(clave, tam = 128) {
+function iconoModelo(clave, tam = 128) { return iconoObjeto(recursos[clave].scene.clone(true), { tam }); }
+function iconoObjeto(o, { tam = 128, ancho = tam, dir = [1.1, 0.9, 1.6] } = {}) {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-  r.setSize(tam, tam);
+  r.setSize(ancho, tam);
   const s = new THREE.Scene();
   s.add(new THREE.HemisphereLight(0xffffff, 0x667799, 2.4));
   const d = new THREE.DirectionalLight(0xffffff, 2.4); d.position.set(2, 3, 4); s.add(d);
-  const o = recursos[clave].scene.clone(true);
   s.add(o);
   const caja = new THREE.Box3().setFromObject(o), centro = caja.getCenter(new THREE.Vector3()), t = caja.getSize(new THREE.Vector3()).length();
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
-  cam.position.set(centro.x + t * 1.1, centro.y + t * 0.9, centro.z + t * 1.6);
+  const cam = new THREE.PerspectiveCamera(30, ancho / tam, 0.01, 100);
+  cam.position.set(centro.x + t * dir[0], centro.y + t * dir[1], centro.z + t * dir[2]);
   cam.lookAt(centro);
   r.render(s, cam);
   const url = r.domElement.toDataURL();
   r.dispose(); r.forceContextLoss();
   return url;
 }
+
+function destello(color) {
+  const flash = document.createElement('div');
+  flash.style.cssText = `position:fixed;inset:0;background:${color};z-index:25;transition:opacity .9s;pointer-events:none`;
+  document.body.appendChild(flash);
+  setTimeout(() => { flash.style.opacity = '0'; }, 120);
+  setTimeout(() => flash.remove(), 1100);
+}
+
+// =================== ZONAS DE JUEGO EN EL MAPA ===================
+const ZONAS = [];
+const portales = [];
+const desapareciendo = [];
+let zonaCerca = null;
+
+function prepararZonas() {
+  ZONAS.push({ indice: 0, x: 6.0, z: -8.95, angulo: Math.PI / 2, taller: true });
+  SALIDAS.forEach((s) => { if (s.nivel !== undefined) ZONAS.push({ indice: s.nivel, x: s.barrera[0], z: s.barrera[1], angulo: s.angulo }); });
+  ZONAS.forEach((z) => actualizarZona(z, false));
+}
+
+function actualizarZona(z, animar) {
+  if (Progreso.desbloqueado(z.indice)) {
+    if (z.barrera) {
+      quitarBarrera(z.barrera, animar);
+      z.barrera = null;
+      if (animar) Radio.mostrar(`¡La llave abrió el camino a: ${NIVELES[z.indice].nombre}!`, 4500);
+    }
+    if (!z.portal) z.portal = crearPortal(z);
+  } else if (!z.barrera) {
+    const previa = NIVELES[z.indice - 1].nombre;
+    z.barrera = crearBarrera(z.x, z.z, z.angulo, { tex: texCandado(`Necesitas la llave de: ${previa}`), mensaje: `Camino cerrado. Necesitas la llave escondida en: ${previa}.` });
+  }
+}
+
+function quitarBarrera(b, animar) {
+  b.obs.forEach((o) => { const i = obstaculos.indexOf(o); if (i >= 0) obstaculos.splice(i, 1); });
+  barreras.splice(barreras.indexOf(b), 1);
+  if (animar) {
+    sonar('llave');
+    estallido(new THREE.Vector3(b.x, alturaSuelo(b.x, b.z) + 1.2, b.z), 0xffd23f);
+    desapareciendo.push({ g: b.g, vida: 0.7 });
+  } else escena.remove(b.g);
+}
+
+// Arco de entrada a una zona con su nombre y un anillo de luz en el suelo
+function crearPortal(z) {
+  const y = alturaSuelo(z.x, z.z);
+  const g = new THREE.Group();
+  g.position.set(z.x, y, z.z);
+  g.rotation.y = z.angulo;
+  if (!z.taller) {
+    const madera = new THREE.MeshStandardMaterial({ color: 0x6f4a2a, roughness: 0.85 });
+    [-1.7, 1.7].forEach((x) => {
+      const poste = new THREE.Mesh(new RoundedBoxGeometry(0.3, 3.2, 0.3, 2, 0.06), madera);
+      poste.position.set(x, 1.6, 0); poste.castShadow = true; g.add(poste);
+      const b = brillo(0xffc46b, 1.1); b.position.set(x, 3.35, 0); g.add(b);
+    });
+    const viga = new THREE.Mesh(new RoundedBoxGeometry(4.0, 0.4, 0.4, 2, 0.08), madera);
+    viga.position.y = 3.15; viga.castShadow = true; g.add(viga);
+    const nieve = new THREE.Mesh(new RoundedBoxGeometry(4.0, 0.12, 0.46, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0xf4f8ff }));
+    nieve.position.y = 3.4; g.add(nieve);
+  }
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 48), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.7, depthWrite: false }));
+  anillo.rotation.x = -Math.PI / 2; anillo.position.y = 0.07;
+  g.add(anillo);
+  escena.add(g);
+  const nombre = cartel(NIVELES[z.indice].nombre, z.x, y + (z.taller ? 3.6 : 4.2), z.z, '#ffe3a3');
+  const p = { g, anillo, nombre };
+  portales.push(p);
+  return p;
+}
+
+function textoZona(indice) {
+  const n = NIVELES[indice], e = Progreso.estrellas(n.id);
+  let llave;
+  if (n.id === 'fortaleza') llave = Progreso.datos.completo ? 'Papá Noel rescatado' : 'Rescata a Papá Noel';
+  else llave = Progreso.tieneLlave(n.id) ? 'Llave: encontrada' : 'Llave: escondida aquí';
+  return `${n.mecanica} · Estrellas ${e}/3 · ${llave}`;
+}
+
+// =================== NIVELES ===================
+const CLASES = [NivelTaller, NivelBosque, NivelArbol, NivelFortaleza];
+let nivelActual = null, indiceNivel = 0;
+const accionesTactiles = new Set();
+const ctx = {
+  recursos, lienzo: $('lienzo'), esTactil, Radio, sonar, destello,
+  tono: (...a) => { try { Sonido.tono(...a); } catch (e) { /* sin audio */ } },
+  ejeX: () => joy.x,
+  alAccion: (fn) => { accionesTactiles.add(fn); return () => accionesTactiles.delete(fn); },
+};
+$('btnAccion').addEventListener('pointerdown', (e) => { e.preventDefault(); accionesTactiles.forEach((f) => f()); });
+
+function fundido(medio) {
+  const f = $('fundido');
+  f.classList.add('activo');
+  setTimeout(() => { medio(); setTimeout(() => f.classList.remove('activo'), 80); }, 380);
+}
+
+function crearNivel(indice) {
+  indiceNivel = indice;
+  $('avisoZona').classList.add('oculto');
+  zonaCerca = null;
+  nivelActual = new CLASES[indice](ctx, indice, (res) => terminoNivel(indice, res));
+  pasoRender.scene = nivelActual.escena;
+  pasoRender.camera = nivelActual.camara;
+  if (esTactil) {
+    $('joystick').classList.toggle('oculto', indice < 2);
+    $('btnAccion').classList.toggle('oculto', indice === 0);
+  }
+  modo = 'nivel';
+}
+
+function entrarNivel(indice) {
+  if (nivelActual || modo !== 'jugando' || hielo.estado !== 'normal') return;
+  sonar('click');
+  modo = 'transicion';
+  objetivo = null; vel.set(0, 0, 0);
+  $('avisoZona').classList.add('oculto');
+  zonaCerca = null;
+  fundido(() => { $('hud').classList.add('oculto'); crearNivel(indice); });
+}
+
+function salirNivel(despues) {
+  if (!nivelActual) return;
+  modo = 'transicion';
+  fundido(() => {
+    nivelActual.destruir();
+    nivelActual = null;
+    pasoRender.scene = escena;
+    pasoRender.camera = camara;
+    $('resultado').classList.add('oculto');
+    $('btnAccion').classList.add('oculto');
+    $('hud').classList.remove('oculto');
+    if (esTactil) $('joystick').classList.remove('oculto');
+    joy = { x: 0, z: 0 }; palanca.style.transform = '';
+    Object.keys(teclas).forEach((k) => { teclas[k] = false; });
+    modo = 'jugando';
+    zonaCerca = null;
+    actualizarLlavesHUD();
+    ZONAS.forEach((z) => actualizarZona(z, true));
+    despues?.();
+  });
+}
+
+function terminoNivel(indice, res) {
+  const id = NIVELES[indice].id;
+  const yaTenia = Progreso.tieneLlave(id);
+  if (res.gano) {
+    Progreso.registrar(id, res.estrellas);
+    if (res.llave) Progreso.registrarLlave(id);
+  }
+  if (res.final) {
+    Progreso.datos.completo = true;
+    Progreso.guardar();
+    salirNivel(mostrarFinal);
+    return;
+  }
+  mostrarResultado(indice, res, yaTenia);
+}
+
+const ESTRELLA_SVG = '<svg viewBox="0 0 24 24" class="CLASE" style="animation-delay:RETRASOs"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z" fill="currentColor"/></svg>';
+const PISTAS = [
+  'Pista: uno de los adornos del estante (teclas 1 a 4) esconde la llave.',
+  'Pista: la llave flota en el aire en algún momento de la carrera. ¡Salta para tomarla!',
+  'Pista: a media altura hay una rama escondida detrás de las hojas.',
+  'Pista: el Gruñón tiene la llave de la jaula.',
+];
+function mostrarResultado(indice, res, yaTenia) {
+  const n = NIVELES[indice], sig = NIVELES[indice + 1];
+  $('resTitulo').textContent = res.gano ? '¡Zona superada!' : 'Inténtalo otra vez';
+  $('resNivel').textContent = n.nombre;
+  $('resEstrellas').innerHTML = [0, 1, 2].map((i) => ESTRELLA_SVG.replace('CLASE', res.gano && i < res.estrellas ? 'llena' : '').replace('RETRASO', (0.3 + i * 0.25).toFixed(2))).join('');
+  $('resMensaje').textContent = res.mensaje || '';
+  const tiene = Progreso.tieneLlave(n.id);
+  $('resLlave').classList.toggle('no', !tiene);
+  if (res.gano && res.llave && !yaTenia) $('resLlaveTexto').textContent = sig ? `¡Llave encontrada! Se abrió el camino a: ${sig.nombre}` : '¡Llave encontrada!';
+  else if (tiene) $('resLlaveTexto').textContent = 'Ya tienes la llave de esta zona.';
+  else $('resLlaveTexto').textContent = `No encontraste la llave escondida. ${PISTAS[indice]}`;
+  // el camión DeltaX pasa a recoger el progreso
+  $('resCamion').classList.toggle('oculto', !res.gano);
+  const img = $('resCamionImg');
+  img.replaceWith(img.cloneNode());
+  if (res.gano) { sonar('bocina'); setTimeout(() => sonar('paquete'), 1400); }
+  $('resultado').classList.remove('oculto');
+}
+
+$('btnReintentar').addEventListener('click', () => {
+  $('resultado').classList.add('oculto');
+  fundido(() => { nivelActual?.destruir(); crearNivel(indiceNivel); });
+});
+$('btnVolverMapa').addEventListener('click', () => salirNivel());
+$('btnSalirNivel').addEventListener('click', () => { if (modo === 'nivel') salirNivel(); });
+$('btnEntrar').addEventListener('click', () => { if (zonaCerca) entrarNivel(zonaCerca.indice); });
+
+// Llaves en el HUD del mapa
+let iconoLlaveURL = '';
+function actualizarLlavesHUD() {
+  $('llavesMapa').innerHTML = NIVELES.slice(0, 3).map((n) => `<img src="${iconoLlaveURL}" class="${Progreso.tieneLlave(n.id) ? 'tiene' : ''}" title="Llave: ${n.nombre}" alt="">`).join('');
+}
+
+// =================== FINAL ===================
+let santaMapa = null, fuegos = false, proxFuego = 0;
+function santaEnLaPlaza() {
+  if (santaMapa) return;
+  santaMapa = crearSanta();
+  santaMapa.scale.setScalar(1.15);
+  santaMapa.position.set(2.4, 0, 3.4);
+  santaMapa.rotation.y = 0.6;
+  escena.add(santaMapa);
+  obstaculos.push({ x: 2.4, z: 3.4, r: 0.6 });
+  cartel('Papá Noel', 2.4, 3.2, 3.4, '#ffffff');
+}
+function mostrarFinal() {
+  santaEnLaPlaza();
+  fuegos = true;
+  operador.position.set(0.5, alturaSuelo(0.5, 7), 7);
+  $('finalDatos').textContent = `Estrellas: ${Progreso.totalEstrellas()} de ${NIVELES.length * 3} · Regalos del pueblo: ${recogidos} de ${totalRegalos}`;
+  $('final').classList.remove('oculto');
+  sonar('victoria');
+  setTimeout(() => sonar('bocina'), 1200);
+}
+$('btnSeguir').addEventListener('click', () => {
+  $('final').classList.add('oculto');
+  Radio.mostrar('¡Feliz Navidad, operador! Puedes seguir recorriendo el Polo Norte y buscando los regalos perdidos.', 5000);
+});
 
 // =================== CICLO PRINCIPAL ===================
 const reloj = new THREE.Clock();
@@ -1328,6 +1579,12 @@ function ciclo() {
   ajustarCalidad(dt);
   const t = reloj.elapsedTime;
   auroraMat.uniforms.t.value = t;
+  if (nivelActual) {
+    nivelActual.actualizar(dt, t);
+    composer.render();
+    requestAnimationFrame(ciclo);
+    return;
+  }
 
   if (operador) {
     if (modo === 'jugando' && hielo.estado === 'normal') actualizarOperador(dt);
@@ -1347,6 +1604,38 @@ function ciclo() {
     if (modo === 'jugando') {
       miniTimer -= dt;
       if (miniTimer <= 0) { dibujarMinimapa(); miniTimer = 1 / 12; }
+      let cerca = null;
+      ZONAS.forEach((z) => {
+        if (Progreso.desbloqueado(z.indice) && Math.hypot(z.x - operador.position.x, z.z - operador.position.z) < 2.4) cerca = z;
+      });
+      if (cerca !== zonaCerca) {
+        zonaCerca = cerca;
+        if (cerca) {
+          $('zonaNombre').textContent = NIVELES[cerca.indice].nombre;
+          $('zonaInfo').textContent = textoZona(cerca.indice);
+          sonar('click');
+        }
+        $('avisoZona').classList.toggle('oculto', !cerca);
+      }
+    }
+    portales.forEach((p, i) => {
+      const s = 1 + Math.sin(t * 3 + i) * 0.08;
+      p.anillo.scale.set(s, s, 1);
+      p.anillo.material.opacity = 0.45 + Math.sin(t * 3 + i) * 0.25;
+    });
+    for (const d of desapareciendo.slice()) {
+      d.vida -= dt;
+      d.g.scale.setScalar(Math.max(0.01, d.vida / 0.7));
+      if (d.vida <= 0) { escena.remove(d.g); desapareciendo.splice(desapareciendo.indexOf(d), 1); }
+    }
+    if (fuegos) {
+      proxFuego -= dt;
+      if (proxFuego <= 0) {
+        proxFuego = 0.6;
+        const colores = [0xff595e, 0xffca3a, 0x8ac926, 0x4cc9f0, 0xff99c8, 0xc77dff];
+        estallido(new THREE.Vector3(azar(-8, 8), azar(9, 14), azar(-8, 4)), colores[Math.floor(Math.random() * colores.length)]);
+        try { Sonido.tono(azar(150, 260), 0.25, 'sawtooth', 0.04, 0, 60); } catch (e) { /* sin audio */ }
+      }
     }
     actualizarLobos(dt, t);
     actualizarRegalos(dt, t);
@@ -1421,6 +1710,12 @@ async function iniciar() {
   }));
   construirMundo();
   $('iconoRegalo').src = iconoModelo('regaloA');
+  iconoLlaveURL = iconoObjeto(crearLlave(), { dir: [0.15, 0.35, 1.6] });
+  $('nivelLlave').src = iconoLlaveURL;
+  $('resLlaveImg').src = iconoLlaveURL;
+  $('resCamionImg').src = iconoObjeto(crearCamion().grupo, { tam: 112, ancho: 224, dir: [1.25, 0.32, 0.12] });
+  actualizarLlavesHUD();
+  if (Progreso.datos.completo) santaEnLaPlaza();
   window.__demo = { operador, lobos, camion, hielo, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');

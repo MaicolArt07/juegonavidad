@@ -52,11 +52,70 @@
 
   <!-- HUD del juego -->
   <div id="hud" class="oculto">
-    <div class="contador"><img id="iconoRegalo" alt=""><span id="textoRegalos">0 / 6</span></div>
+    <div class="contador"><img id="iconoRegalo" alt=""><span id="textoRegalos">0 / 6</span><span class="separador"></span><span id="llavesMapa"></span></div>
     <canvas id="minimapa" width="360" height="360"></canvas>
     <div id="alertaLobo" class="alerta oculto">¡Un lobo te persigue! Corre a la fogata o a la plaza</div>
     <div class="ayuda-teclas">WASD / flechas para moverte · Shift para correr · click para caminar</div>
   </div>
+
+  <!-- Aviso para entrar a una zona -->
+  <div id="avisoZona" class="oculto">
+    <div>
+      <div id="zonaNombre"></div>
+      <div id="zonaInfo"></div>
+    </div>
+    <button id="btnEntrar" class="boton principal">Entrar</button>
+  </div>
+
+  <!-- Interfaz dentro de los niveles -->
+  <div id="hudNivel" class="oculto">
+    <div id="nivelVidas"></div>
+    <div id="nivelCentro"></div>
+    <div id="nivelDerecha"></div>
+    <div id="nivelAviso" class="oculto"></div>
+    <img id="nivelLlave" alt="Llave">
+    <div id="contJefe" class="oculto"><div class="jefe-nombre">EL GRUÑÓN</div><div class="jefe-barra"><div id="barraJefe"></div></div></div>
+    <button id="btnSalirNivel" title="Volver al mapa"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  </div>
+  <button id="btnAccion" class="oculto" aria-label="Acción"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 9h-4v7H9v-7H5z" fill="currentColor"/></svg></button>
+
+  <!-- Presentación de cada nivel -->
+  <div id="introNivel" class="capa oculto">
+    <div class="panel-ayuda">
+      <h2 id="introTitulo"></h2>
+      <ul id="introLineas"></ul>
+      <button id="btnIntro" class="boton principal">Comenzar</button>
+    </div>
+  </div>
+
+  <!-- Resultado del nivel -->
+  <div id="resultado" class="capa oculto">
+    <div class="panel-ayuda panel-resultado">
+      <h2 id="resTitulo"></h2>
+      <div id="resNivel"></div>
+      <div id="resEstrellas"></div>
+      <div id="resMensaje"></div>
+      <div id="resLlave"><img id="resLlaveImg" alt=""><span id="resLlaveTexto"></span></div>
+      <div id="resCamion" class="oculto"><img id="resCamionImg" alt="Camión DeltaX"><span>DeltaX recogió tu progreso</span></div>
+      <div class="res-botones">
+        <button id="btnReintentar" class="boton">Reintentar</button>
+        <button id="btnVolverMapa" class="boton principal">Volver al mapa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final -->
+  <div id="final" class="capa oculto">
+    <div class="panel-ayuda panel-resultado">
+      <div class="etiqueta">Misión cumplida</div>
+      <h2>¡Salvaste la Navidad!</h2>
+      <p class="descripcion">Papá Noel ya reparte los regalos por todo el mundo gracias a ti, operador. El camión DeltaX lleva el último cargamento.</p>
+      <div id="finalDatos"></div>
+      <button id="btnSeguir" class="boton principal">Seguir explorando</button>
+    </div>
+  </div>
+
+  <div id="fundido"></div>
 
   <!-- Hielo roto: alternar izquierda y derecha para salir -->
   <div id="panelHielo" class="oculto">
