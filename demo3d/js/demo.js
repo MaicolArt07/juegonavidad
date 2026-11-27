@@ -1,0 +1,1003 @@
+// Operación Nochebuena — demo 3D con Three.js
+// Modelos 3D: Kenney (CC0). El lobo, la fogata y el camión DeltaX están modelados aquí con código.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const $ = (id) => document.getElementById(id);
+const esTactil = matchMedia('(pointer: coarse)').matches;
+const azar = (a, b) => a + Math.random() * (b - a);
+const limitar = THREE.MathUtils.clamp;
+
+// Números al azar repetibles (el bosque sale igual cada vez)
+function semilla(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+const Radio = {
+  mostrar(texto, ms = 4200) {
+    const el = $('radio');
+    el.querySelector('.radio-texto').textContent = texto;
+    el.classList.add('visible');
+    clearTimeout(this.t);
+    this.t = setTimeout(() => el.classList.remove('visible'), ms);
+  },
+};
+const sonar = (n) => { try { Sonido.efecto(n); } catch (e) { /* sin audio */ } };
+
+// =================== RENDER ===================
+const renderer = new THREE.WebGLRenderer({ canvas: $('lienzo'), antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, esTactil ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.28;
+
+const escena = new THREE.Scene();
+escena.fog = new THREE.FogExp2(0x1b2a4e, 0.022);
+const camara = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 500);
+camara.position.set(20, 10, 20);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(escena, camara));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.55, 0.8);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+addEventListener('resize', () => {
+  camara.aspect = innerWidth / innerHeight;
+  camara.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+// =================== LUCES ===================
+escena.add(new THREE.HemisphereLight(0x9fb8ff, 0x2a3350, 0.9));
+const luna = new THREE.DirectionalLight(0xc4d4ff, 1.7);
+luna.castShadow = true;
+luna.shadow.mapSize.set(esTactil ? 1024 : 2048, esTactil ? 1024 : 2048);
+Object.assign(luna.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
+luna.shadow.bias = -0.0004;
+luna.shadow.normalBias = 0.03;
+escena.add(luna, luna.target);
+const DIR_LUNA = new THREE.Vector3(-30, 45, -25);
+
+// Texturas pintadas en canvas
+function texturaCanvas(w, h, dibujar) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  dibujar(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const texBrillo = texturaCanvas(128, 128, (c) => {
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+});
+function brillo(color, escala) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrillo, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  s.scale.setScalar(escala);
+  return s;
+}
+
+// =================== CIELO ===================
+const cielo = new THREE.Group();
+escena.add(cielo);
+cielo.add(new THREE.Mesh(
+  new THREE.SphereGeometry(320, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { arriba: { value: new THREE.Color(0x02050f) }, horizonte: { value: new THREE.Color(0x2c4178) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 arriba; uniform vec3 horizonte; varying vec3 vP; void main(){ float h = clamp(vP.y * 1.5, 0.0, 1.0); gl_FragColor = vec4(mix(horizonte, arriba, pow(h, 0.6)), 1.0); }',
+  }),
+));
+{
+  const n = 1800, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3(azar(-1, 1), azar(0.08, 1), azar(-1, 1)).normalize().multiplyScalar(300);
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  cielo.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85, depthWrite: false })));
+}
+const lunaVisible = brillo(0xfff2cf, 70);
+lunaVisible.material.fog = false;
+lunaVisible.position.copy(DIR_LUNA).normalize().multiplyScalar(260);
+cielo.add(lunaVisible);
+const discoLuna = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: texturaCanvas(128, 128, (c) => {
+    const g = c.createRadialGradient(56, 56, 4, 64, 64, 46);
+    g.addColorStop(0, '#fffdf2'); g.addColorStop(1, '#efe2b4');
+    c.fillStyle = g; c.beginPath(); c.arc(64, 64, 44, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(190,175,130,0.45)';
+    [[50, 52, 8], [76, 78, 6], [72, 46, 4]].forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); });
+  }), fog: false, depthWrite: false, transparent: true,
+}));
+discoLuna.scale.setScalar(22);
+discoLuna.position.copy(lunaVisible.position);
+cielo.add(discoLuna);
+
+// Aurora boreal
+const auroraMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { t: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float t; varying vec2 vUv;
+    void main(){
+      float onda = sin(vUv.x * 11.0 + t * 0.5) * 0.08 + sin(vUv.x * 4.0 - t * 0.27) * 0.12;
+      float y = vUv.y - 0.45 - onda;
+      float banda = exp(-y * y * 26.0) + 0.5 * exp(-(y - 0.18) * (y - 0.18) * 60.0);
+      float bordes = smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x);
+      vec3 col = mix(vec3(0.15, 1.0, 0.65), vec3(0.55, 0.35, 1.0), vUv.x + y * 0.8);
+      float a = banda * bordes * 0.42;
+      gl_FragColor = vec4(col * a, a);
+    }`,
+});
+[[0, 70, -200, 0.1], [-110, 85, -150, 0.7]].forEach(([x, y, z, r]) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 90), auroraMat);
+  m.position.set(x, y, z);
+  m.rotation.y = r;
+  cielo.add(m);
+});
+
+// =================== TERRENO ===================
+function alturaSuelo(x, z) {
+  const d = Math.hypot(x, z);
+  const lomas = (Math.sin(x * 0.13) * Math.cos(z * 0.11) * 0.6 + Math.sin(x * 0.05 + z * 0.07) * 0.8) * THREE.MathUtils.smoothstep(d, 24, 42);
+  const montanas = THREE.MathUtils.smoothstep(d, 55, 95) * (10 + Math.sin(Math.atan2(z, x) * 7) * 4);
+  return lomas + montanas;
+}
+{
+  const g = new THREE.PlaneGeometry(260, 260, 200, 200);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, alturaSuelo(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const suelo = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe9f0fb, roughness: 0.92 }));
+  suelo.receiveShadow = true;
+  suelo.name = 'suelo';
+  escena.add(suelo);
+}
+const suelo = escena.getObjectByName('suelo');
+
+// Cintas (caminos) que siguen una curva sobre el terreno
+function cinta(curva, ancho, color, cerrada = false) {
+  const N = 260, pos = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const p = curva.getPointAt(cerrada ? u % 1 : u);
+    const t = curva.getTangentAt(cerrada ? u % 1 : u);
+    const nx = -t.z, nz = t.x, l = Math.hypot(nx, nz) || 1;
+    for (const s of [-1, 1]) {
+      const x = p.x + (nx / l) * s * ancho / 2, z = p.z + (nz / l) * s * ancho / 2;
+      pos.push(x, alturaSuelo(x, z) + 0.035, z);
+    }
+    if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.receiveShadow = true;
+  escena.add(m);
+  return m;
+}
+const curva = (pts, cerrada = false) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), cerrada);
+
+const CAMINOS = [
+  curva([[-12, 8.5], [-9, 6.5], [-6, 4.8], [-4.4, 2.6]]),
+  curva([[4.2, -1.8], [5.4, -4.4], [6.1, -7.4]]),
+  curva([[2.6, 4.4], [6, 9], [10, 14], [14, 20], [17, 28]]),
+];
+const CARRETERA = curva([[0, -17], [13, -16], [19, -4], [18, 10], [9, 18], [-4, 19], [-17, 17], [-21, 4], [-20, -12], [-10, -18]], true);
+CAMINOS.forEach((c) => cinta(c, 1.5, 0xc7d3e6));
+cinta(CARRETERA, 2.8, 0xb5c1d6, true);
+// Puntos de muestra para alejar los árboles de los caminos
+const muestrasCamino = [];
+CAMINOS.forEach((c) => c.getSpacedPoints(60).forEach((p) => muestrasCamino.push([p.x, p.z, 1.9])));
+CARRETERA.getSpacedPoints(160).forEach((p) => muestrasCamino.push([p.x, p.z, 2.6]));
+
+// Plaza
+{
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(5.6, 64), new THREE.MeshStandardMaterial({ color: 0xc9d5e8, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.y = 0.04;
+  plaza.receiveShadow = true;
+  escena.add(plaza);
+  const borde = new THREE.Mesh(new THREE.RingGeometry(5.6, 5.9, 64), new THREE.MeshStandardMaterial({ color: 0x8f9bb3, roughness: 0.8 }));
+  borde.rotation.x = -Math.PI / 2;
+  borde.position.y = 0.05;
+  escena.add(borde);
+}
+
+// Lago congelado
+const LAGO = { x: -12, z: -7, r: 5 };
+{
+  const y = alturaSuelo(LAGO.x, LAGO.z) + 0.05;
+  const hielo = new THREE.Mesh(new THREE.CircleGeometry(LAGO.r, 72), new THREE.MeshPhysicalMaterial({
+    color: 0x9cd3f5, roughness: 0.06, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04,
+  }));
+  hielo.rotation.x = -Math.PI / 2;
+  hielo.position.set(LAGO.x, y, LAGO.z);
+  hielo.receiveShadow = true;
+  escena.add(hielo);
+  const orilla = new THREE.Mesh(new THREE.RingGeometry(LAGO.r, LAGO.r + 0.7, 72), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+  orilla.rotation.x = -Math.PI / 2;
+  orilla.position.set(LAGO.x, y + 0.01, LAGO.z);
+  escena.add(orilla);
+}
+
+// =================== CARGA DE MODELOS ===================
+const MODELOS = {
+  arbolA: 'navidad/tree-snow-a', arbolB: 'navidad/tree-snow-b', arbolC: 'navidad/tree-snow-c', arbol: 'navidad/tree',
+  arbolDecorado: 'navidad/tree-decorated-snow', muneco: 'navidad/snowman-hat',
+  regaloA: 'navidad/present-a-cube', regaloB: 'navidad/present-b-round', regaloC: 'navidad/present-a-rectangle', regaloD: 'navidad/present-b-cube',
+  farol: 'navidad/lantern', trineo: 'navidad/sled', reno: 'navidad/reindeer', rocaG: 'navidad/rocks-large', rocaM: 'navidad/rocks-medium',
+  monton: 'navidad/snow-pile', banca: 'navidad/bench', baston: 'navidad/candy-cane-red',
+  pared: 'navidad/cabin-wall', puerta: 'navidad/cabin-doorway', ventana: 'navidad/cabin-window-a', paredCorona: 'navidad/cabin-wall-wreath',
+  techo: 'navidad/cabin-roof-snow', techoChimenea: 'navidad/cabin-roof-snow-chimney',
+  operador: 'personajes/character-worker',
+};
+const recursos = {};
+const manager = new THREE.LoadingManager();
+manager.onProgress = (url, cargados, total) => { $('barraCarga').style.width = `${(cargados / total) * 100}%`; };
+const cargador = new GLTFLoader(manager);
+
+function preparar(obj) {
+  obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return obj;
+}
+function poner(clave, x, z, { rot = 0, escala = 1, dy = 0 } = {}) {
+  const o = preparar(recursos[clave].scene.clone(true));
+  o.position.set(x, alturaSuelo(x, z) + dy, z);
+  o.rotation.y = rot;
+  o.scale.setScalar(escala);
+  escena.add(o);
+  return o;
+}
+
+// Obstáculos para no atravesar cosas
+const cabanas = [];
+const obstaculos = []; // círculos {x, z, r}
+const cajas = [];      // rectángulos {minX, maxX, minZ, maxZ}
+
+// Muchos árboles iguales en una sola pieza (rápido)
+function bosque(clave, lista) {
+  if (!lista.length) return;
+  const modelo = recursos[clave].scene;
+  modelo.updateMatrixWorld(true);
+  modelo.traverse((m) => {
+    if (!m.isMesh) return;
+    const inst = new THREE.InstancedMesh(m.geometry, m.material, lista.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    lista.forEach((p, i) => {
+      const M = new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x, alturaSuelo(p.x, p.z) - 0.05, p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.rot, 0)),
+        new THREE.Vector3(p.s, p.s, p.s),
+      );
+      inst.setMatrixAt(i, M.multiply(m.matrixWorld));
+    });
+    escena.add(inst);
+  });
+}
+
+// Cabaña armada con piezas modulares (2 de ancho x "fondo" de largo)
+function cabana(x, z, { fondo = 2, escala = 1.6, rot = 0, corona = false, chimenea = true } = {}) {
+  const exterior = new THREE.Group();
+  const g = new THREE.Group();
+  exterior.add(g);
+  const pieza = (k, px, py, pz, r) => { const o = preparar(recursos[k].scene.clone(true)); o.position.set(px, py, pz); o.rotation.y = r; g.add(o); };
+  pieza('puerta', 0, 0, fondo - 1, 0);
+  pieza(corona ? 'paredCorona' : 'ventana', 1, 0, fondo - 1, 0);
+  pieza('pared', 0, 0, 0, Math.PI);
+  pieza('ventana', 1, 0, 0, Math.PI);
+  for (let j = 0; j < fondo; j++) {
+    pieza(j % 2 ? 'pared' : 'ventana', 1, 0, j, Math.PI / 2);
+    pieza(j % 2 ? 'ventana' : 'pared', 0, 0, j, -Math.PI / 2);
+    pieza('techo', 0, 1, j, Math.PI);
+    pieza(chimenea && j === 0 ? 'techoChimenea' : 'techo', 1, 1, j, 0);
+  }
+  g.position.set(-0.5, 0, -(fondo - 1) / 2);
+  exterior.scale.setScalar(escala);
+  exterior.rotation.y = rot;
+  exterior.position.set(x, alturaSuelo(x, z) - 0.02, z);
+  escena.add(exterior);
+  // materiales propios para poder volverla transparente si tapa al jugador
+  const mats = [];
+  exterior.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    o.material.transparent = true;
+    mats.push(o.material);
+  });
+  cabanas.push({ x, z, radio: Math.max(fondo, 2) * escala * 0.75, mats, opacidad: 1 });
+  // luz cálida dentro (se ve por las ventanas)
+  const luz = new THREE.PointLight(0xffb36b, 6, 6 * escala, 2);
+  luz.position.set(0, 0.55, 0);
+  exterior.add(luz);
+  // colisión
+  const girada = Math.abs(Math.sin(rot)) > 0.5;
+  const hx = (girada ? fondo / 2 : 1) * escala + 0.15, hz = (girada ? 1 : fondo / 2) * escala + 0.15;
+  cajas.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz });
+  return exterior;
+}
+
+// Cartel de texto flotante
+function cartel(texto, x, y, z, color = '#ffe3a3') {
+  const t = texturaCanvas(1024, 192, (c, w, h) => {
+    c.font = '600 92px Cinzel, serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = 'rgba(0,0,0,0.8)'; c.shadowBlur = 18;
+    c.fillStyle = color;
+    c.fillText(texto, w / 2, h / 2);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  s.scale.set(3.8, 0.72, 1);
+  s.position.set(x, y, z);
+  escena.add(s);
+  carteles.push(s);
+  return s;
+}
+const carteles = [];
+
+// =================== ELEMENTOS PROPIOS ===================
+const farolesLuz = [];
+function farol(x, z, conLuz = true) {
+  const f = poner('farol', x, z, { escala: 1.25 });
+  const b = brillo(0xffc46b, 1.3);
+  b.position.set(x, f.position.y + 1.85, z);
+  escena.add(b);
+  if (conLuz) {
+    const l = new THREE.PointLight(0xffb45e, 9, 9, 2);
+    l.position.set(x, f.position.y + 1.8, z);
+    escena.add(l);
+    farolesLuz.push(l);
+  }
+  obstaculos.push({ x, z, r: 0.25 });
+}
+
+// Fogata: zona segura
+const FOGATA = { x: 7.2, z: 11.8, r: 3.4 };
+let fuego;
+function crearFogata() {
+  const { x, z } = FOGATA, y = alturaSuelo(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const madera = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+  for (let i = 0; i < 4; i++) {
+    const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1, 8), madera);
+    tronco.rotation.z = Math.PI / 2;
+    tronco.rotation.y = (i / 4) * Math.PI;
+    tronco.position.y = 0.12;
+    tronco.castShadow = true;
+    g.add(tronco);
+  }
+  const piedra = new THREE.MeshStandardMaterial({ color: 0x8a93a6, roughness: 0.85, flatShading: true });
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16), piedra);
+    p.position.set(Math.cos(a) * 0.7, 0.08, Math.sin(a) * 0.7);
+    p.castShadow = true;
+    g.add(p);
+  }
+  const llamaMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const l1 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 10), llamaMat(0xff7a1a));
+  const l2 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.6, 10), llamaMat(0xffd54a));
+  l1.position.y = 0.55; l2.position.y = 0.45;
+  g.add(l1, l2);
+  const luz = new THREE.PointLight(0xff8a3d, 22, 14, 2);
+  luz.position.y = 0.9;
+  luz.castShadow = !esTactil;
+  luz.shadow.mapSize.set(512, 512);
+  g.add(luz);
+  const b = brillo(0xff9a40, 3);
+  b.position.y = 0.7;
+  g.add(b);
+  escena.add(g);
+  obstaculos.push({ x, z, r: 0.75 });
+  // anillo que marca la zona segura
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(FOGATA.r - 0.08, FOGATA.r, 64), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.35 }));
+  anillo.rotation.x = -Math.PI / 2;
+  anillo.position.set(x, y + 0.06, z);
+  escena.add(anillo);
+  fuego = { l1, l2, luz };
+}
+
+// Lobo (modelado con formas suaves)
+function crearLobo() {
+  const g = new THREE.Group();
+  const pelaje = new THREE.MeshStandardMaterial({ color: 0x6b7384, roughness: 0.85, flatShading: true });
+  const claro = new THREE.MeshStandardMaterial({ color: 0xb4bcc9, roughness: 0.85, flatShading: true });
+  const oscuro = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.7 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, padre = g) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; padre.add(m); return m;
+  };
+  add(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), pelaje, 0, 0.55, -0.02, Math.PI / 2);
+  add(new THREE.SphereGeometry(0.23, 12, 10), claro, 0, 0.58, 0.28).scale.set(0.95, 1.05, 1);
+  const cabeza = new THREE.Group(); cabeza.position.set(0, 0.8, 0.5); g.add(cabeza);
+  add(new THREE.SphereGeometry(0.17, 12, 10), pelaje, 0, 0, 0, 0, 0, 0, cabeza);
+  add(new THREE.ConeGeometry(0.085, 0.26, 10), claro, 0, -0.04, 0.18, Math.PI / 2, 0, 0, cabeza);
+  add(new THREE.SphereGeometry(0.035, 8, 6), oscuro, 0, -0.03, 0.31, 0, 0, 0, cabeza);
+  add(new THREE.ConeGeometry(0.06, 0.16, 6), pelaje, -0.09, 0.16, -0.03, -0.2, 0, -0.25, cabeza);
+  add(new THREE.ConeGeometry(0.06, 0.16, 6), pelaje, 0.09, 0.16, -0.03, -0.2, 0, 0.25, cabeza);
+  const ojoMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+  add(new THREE.SphereGeometry(0.028, 8, 6), ojoMat, -0.07, 0.04, 0.13, 0, 0, 0, cabeza);
+  add(new THREE.SphereGeometry(0.028, 8, 6), ojoMat, 0.07, 0.04, 0.13, 0, 0, 0, cabeza);
+  const cola = add(new THREE.ConeGeometry(0.08, 0.5, 8), pelaje, 0, 0.62, -0.48, -2.1);
+  const patas = [];
+  [[-0.11, 0.25], [0.11, 0.25], [-0.11, -0.3], [0.11, -0.3]].forEach(([px, pz]) => {
+    const pivote = new THREE.Group(); pivote.position.set(px, 0.44, pz); g.add(pivote);
+    add(new THREE.CylinderGeometry(0.05, 0.04, 0.44, 7), pelaje, 0, -0.22, 0, 0, 0, 0, pivote);
+    patas.push(pivote);
+  });
+  g.scale.setScalar(1.25);
+  return { grupo: g, patas, cola, cabeza };
+}
+
+// Camión DeltaX (modelado aquí, colores naranja)
+function crearCamion() {
+  const g = new THREE.Group();
+  // un poco de brillo propio para que se vea naranja incluso de noche
+  const naranja = new THREE.MeshStandardMaterial({ color: 0xff7a00, roughness: 0.4, metalness: 0.1, emissive: 0xff5a00, emissiveIntensity: 0.22 });
+  const oscuro = new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.6, metalness: 0.3 });
+  const blanco = new THREE.MeshStandardMaterial({ color: 0xf4f6fb, roughness: 0.7 });
+  const vidrio = new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, roughness: 0.08, metalness: 0.2, clearcoat: 1 });
+  const logo = texturaCanvas(512, 256, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ff9a2e'); gr.addColorStop(1, '#e65c00');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.fillRect(0, h * 0.78, w, h * 0.07);
+    c.strokeStyle = '#ffffff'; c.lineWidth = 14; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(105, 70); c.lineTo(155, 160); c.lineTo(55, 160); c.closePath(); c.stroke();
+    c.font = '800 96px Montserrat, sans-serif'; c.fillStyle = '#ffffff'; c.textBaseline = 'middle';
+    c.fillText('DeltaX', 185, 120);
+  });
+  const caraLogo = new THREE.MeshStandardMaterial({ map: logo, roughness: 0.4, emissive: 0xffffff, emissiveMap: logo, emissiveIntensity: 0.25 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const redondeada = (w, h, d, r = 0.12) => new RoundedBoxGeometry(w, h, d, 4, r);
+  add(new THREE.BoxGeometry(1.3, 0.26, 3.9), oscuro, 0, 0.5, 0);
+  // caja de carga redondeada + paneles con el logo a los lados
+  add(redondeada(1.5, 1.45, 2.6), naranja, 0, 1.35, -0.55);
+  [0.752, -0.752].forEach((x) => {
+    const panel = add(new THREE.PlaneGeometry(2.3, 1.15), caraLogo, x, 1.35, -0.55);
+    panel.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2;
+    panel.castShadow = false;
+  });
+  add(redondeada(1.46, 0.1, 2.56, 0.04), blanco, 0, 2.1, -0.55);
+  add(redondeada(1.5, 1.15, 1.05, 0.14), naranja, 0, 1.12, 1.3);
+  add(redondeada(1.4, 0.08, 0.95, 0.03), blanco, 0, 1.71, 1.3);
+  add(new THREE.BoxGeometry(1.3, 0.48, 0.05), vidrio, 0, 1.38, 1.83);
+  add(new THREE.BoxGeometry(0.05, 0.4, 0.6), vidrio, 0.76, 1.38, 1.35);
+  add(new THREE.BoxGeometry(0.05, 0.4, 0.6), vidrio, -0.76, 1.38, 1.35);
+  add(new THREE.BoxGeometry(1.56, 0.2, 0.16), oscuro, 0, 0.62, 1.9);
+  const faroMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
+  add(new THREE.BoxGeometry(0.28, 0.16, 0.05), faroMat, 0.5, 0.82, 1.84);
+  add(new THREE.BoxGeometry(0.28, 0.16, 0.05), faroMat, -0.5, 0.82, 1.84);
+  const rojo = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  add(new THREE.BoxGeometry(0.2, 0.14, 0.04), rojo, 0.55, 0.75, -1.87);
+  add(new THREE.BoxGeometry(0.2, 0.14, 0.04), rojo, -0.55, 0.75, -1.87);
+  const ruedas = [];
+  [[0.72, 1.2], [-0.72, 1.2], [0.72, -1.25], [-0.72, -1.25]].forEach(([x, z]) => {
+    const r = add(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 18), oscuro, x, 0.34, z);
+    r.rotation.z = Math.PI / 2;
+    ruedas.push(r);
+  });
+  const foco = new THREE.SpotLight(0xfff0c8, 40, 22, 0.55, 0.6, 1.5);
+  foco.position.set(0, 0.9, 1.9);
+  foco.target.position.set(0, 0, 8);
+  g.add(foco, foco.target);
+  [0.5, -0.5].forEach((x) => { const b = brillo(0xfff0c0, 1.1); b.position.set(x, 0.82, 1.95); g.add(b); });
+  g.scale.setScalar(0.85);
+  return { grupo: g, ruedas };
+}
+
+// Nieve que cae
+function crearNieve() {
+  const n = esTactil ? 1500 : 3500, pos = new Float32Array(n * 3), vel = new Float32Array(n);
+  for (let i = 0; i < n; i++) { pos.set([azar(-30, 30), azar(0, 22), azar(-30, 30)], i * 3); vel[i] = azar(0.6, 1.6); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.11, map: texBrillo, transparent: true, depthWrite: false, color: 0xffffff, opacity: 0.95 }));
+  escena.add(p);
+  return { p, pos, vel, n };
+}
+
+// Explosión de chispas
+const estallidos = [];
+function estallido(pos, color = 0xffd23f) {
+  const n = 40, arr = new Float32Array(n * 3), vel = [];
+  for (let i = 0; i < n; i++) {
+    arr.set([pos.x, pos.y, pos.z], i * 3);
+    vel.push(new THREE.Vector3(azar(-1, 1), azar(0.5, 2.2), azar(-1, 1)).multiplyScalar(2.2));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.22, map: texBrillo, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  escena.add(p);
+  estallidos.push({ p, vel, vida: 1 });
+}
+
+// =================== CONSTRUIR EL MUNDO ===================
+const ZONAS_SEGURAS = [{ x: 0, z: 0, r: 6.2, nombre: 'la plaza' }, FOGATA, { x: -12, z: 7.5, r: 3, nombre: 'tu cabaña' }];
+FOGATA.nombre = 'la fogata';
+let operador, mezclador, acciones = {}, animActual = null;
+let camion, nieve, lobos = [], regalos = [];
+const totalRegalos = 6;
+let recogidos = 0;
+
+function construirMundo() {
+  // Plaza central
+  const arbolPlaza = poner('arbolDecorado', 0, 0, { escala: 2.6 });
+  obstaculos.push({ x: 0, z: 0, r: 1.25 });
+  const estrella = brillo(0xffd86b, 3.5);
+  estrella.position.set(0, arbolPlaza.position.y + 5.75, 0);
+  escena.add(estrella);
+  const luzArbol = new THREE.PointLight(0xffc870, 16, 14, 2);
+  luzArbol.position.set(0, 4.5, 0);
+  escena.add(luzArbol);
+  ['regaloA', 'regaloB', 'regaloC', 'regaloD', 'regaloA', 'regaloC', 'regaloB', 'regaloD'].forEach((k, i) => {
+    const a = (i / 8) * Math.PI * 2 + 0.3;
+    poner(k, Math.cos(a) * 2.05, Math.sin(a) * 2.05, { rot: a * 2, escala: 1.4 });
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    poner('banca', Math.cos(a) * 4.3, Math.sin(a) * 4.3, { rot: -a - Math.PI / 2, escala: 1.3 });
+    obstaculos.push({ x: Math.cos(a) * 4.3, z: Math.sin(a) * 4.3, r: 0.55 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    farol(Math.cos(a) * 5.9, Math.sin(a) * 5.9, i % 2 === 0 || !esTactil);
+  }
+  poner('muneco', 3.2, 6.2, { rot: -0.6, escala: 1.6 }); obstaculos.push({ x: 3.2, z: 6.2, r: 0.6 });
+  poner('trineo', -3.5, -6.5, { rot: 0.8, escala: 1.6 });
+  poner('reno', -4.8, -7.2, { rot: 0.9, escala: 1.6 }); obstaculos.push({ x: -4.8, z: -7.2, r: 0.6 });
+  poner('reno', -2.5, -8.4, { rot: 0.5, escala: 1.6 }); obstaculos.push({ x: -2.5, z: -8.4, r: 0.6 });
+  [[-6.5, 2], [6, 3.5], [-2, -5.5]].forEach(([x, z]) => poner('baston', x, z, { escala: 2.2, rot: azar(0, 6) }));
+
+  // Cabañas
+  cabana(-15, 6, { fondo: 2, escala: 1.7, rot: Math.PI / 2 });
+  cartel('Tu cabaña', -15, 4.4, 6, '#ffffff');
+  cabana(10, -8, { fondo: 3, escala: 1.9, rot: -Math.PI / 2, corona: true });
+  cartel('Taller de Juguetes', 10, 5.2, -8);
+  cabana(-18, -1, { fondo: 2, escala: 1.5, rot: Math.PI / 2 });
+
+  // Faroles a lo largo de los caminos
+  CAMINOS.forEach((c, ci) => {
+    const pts = c.getSpacedPoints(Math.max(2, Math.round(c.getLength() / 5)));
+    pts.forEach((p, i) => {
+      if (i === 0) return;
+      const t = c.getTangentAt(i / (pts.length - 1));
+      const lado = i % 2 ? 1 : -1;
+      farol(p.x - t.z * 1.3 * lado, p.z + t.x * 1.3 * lado, !esTactil && ci === 2 && i % 2 === 0);
+    });
+  });
+
+  crearFogata();
+
+  // Rocas y montones de nieve
+  const r = semilla(77);
+  for (let i = 0; i < 26; i++) {
+    const a = r() * Math.PI * 2, d = 26 + r() * 26;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (muestrasCamino.some(([px, pz, w]) => Math.hypot(px - x, pz - z) < w + 2)) continue;
+    poner(r() > 0.5 ? 'rocaG' : 'rocaM', x, z, { rot: r() * 6, escala: 0.8 + r() * 1.4 });
+    obstaculos.push({ x, z, r: 1.4 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = (r() - 0.5) * 60, z = (r() - 0.5) * 60;
+    if (Math.hypot(x, z) < 7) continue;
+    poner('monton', x, z, { rot: r() * 6, escala: 1 + r() * 1.5, dy: -0.02 });
+  }
+  // Montañas de fondo
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2 + r() * 0.1, d = 78 + r() * 20;
+    poner('rocaG', Math.cos(a) * d, Math.sin(a) * d, { rot: r() * 6, escala: 5 + r() * 6, dy: -1 });
+  }
+
+  // Bosque
+  const listas = { arbolA: [], arbolB: [], arbolC: [], arbol: [], arbolDecorado: [] };
+  const claves = ['arbolA', 'arbolB', 'arbolC', 'arbolA', 'arbolB', 'arbol'];
+  let intentos = 0, puestos = 0;
+  while (puestos < 620 && intentos < 9000) {
+    intentos++;
+    const x = (r() - 0.5) * 150, z = (r() - 0.5) * 150, d = Math.hypot(x, z);
+    if (d < 8.5 || d > 75) continue;
+    if (muestrasCamino.some(([px, pz, w]) => Math.hypot(px - x, pz - z) < w + 0.6)) continue;
+    if (Math.hypot(x - LAGO.x, z - LAGO.z) < LAGO.r + 1.5) continue;
+    if (Math.hypot(x - FOGATA.x, z - FOGATA.z) < FOGATA.r + 0.5) continue;
+    if (cajas.some((c) => x > c.minX - 1.6 && x < c.maxX + 1.6 && z > c.minZ - 1.6 && z < c.maxZ + 1.6)) continue;
+    const s = d < 20 ? 1.2 + r() * 0.6 : 1.4 + r() * 1.1;
+    const clave = r() < 0.05 ? 'arbolDecorado' : claves[Math.floor(r() * claves.length)];
+    listas[clave].push({ x, z, s, rot: r() * Math.PI * 2 });
+    if (d < 60) obstaculos.push({ x, z, r: 0.33 * s });
+    puestos++;
+  }
+  Object.entries(listas).forEach(([k, l]) => bosque(k, l));
+
+  // Operador (personaje animado)
+  const gOp = recursos.operador;
+  operador = preparar(gOp.scene);
+  operador.scale.setScalar(1.2);
+  operador.position.set(-11, alturaSuelo(-11, 8.5), 8.5);
+  operador.rotation.y = Math.PI * 0.8;
+  escena.add(operador);
+  mezclador = new THREE.AnimationMixer(operador);
+  ['idle', 'walk', 'sprint', 'pick-up', 'emote-yes'].forEach((n) => {
+    const clip = THREE.AnimationClip.findByName(gOp.animations, n);
+    if (clip) acciones[n] = mezclador.clipAction(clip);
+  });
+  ['pick-up', 'emote-yes'].forEach((n) => { if (acciones[n]) { acciones[n].setLoop(THREE.LoopOnce); acciones[n].clampWhenFinished = true; } });
+  animar('idle');
+
+  // Camión DeltaX
+  camion = crearCamion();
+  camion.u = 0.15;
+  escena.add(camion.grupo);
+
+  // Lobos
+  [[17, 30], [27, 13], [-7, 27], [-26, 18]].forEach(([x, z]) => {
+    const l = crearLobo();
+    l.grupo.position.set(x, alturaSuelo(x, z), z);
+    l.casa = new THREE.Vector3(x, 0, z);
+    l.estado = 'pasear';
+    l.destino = null;
+    l.timer = 0;
+    l.fase = Math.random() * 10;
+    escena.add(l.grupo);
+    lobos.push(l);
+  });
+
+  // Regalos perdidos
+  const colores = [0xff4d5e, 0x49e07a, 0x4da3ff, 0xc77dff, 0xffd23f, 0xff8a3d];
+  [[14, 24], [LAGO.x, LAGO.z], [22, -5], [-8, 25], [-3, -14], [13.5, -12]].forEach(([x, z], i) => {
+    const k = ['regaloA', 'regaloB', 'regaloC', 'regaloD', 'regaloA', 'regaloB'][i];
+    const o = poner(k, x, z, { escala: 1.7 });
+    const b = brillo(colores[i], 2.2);
+    b.position.set(x, o.position.y + 0.6, z);
+    escena.add(b);
+    regalos.push({ o, b, x, z, y0: o.position.y });
+  });
+
+  nieve = crearNieve();
+}
+
+function animar(nombre, fundido = 0.25) {
+  const a = acciones[nombre];
+  if (!a || animActual === a) return;
+  a.reset().fadeIn(fundido).play();
+  if (animActual) animActual.fadeOut(fundido);
+  animActual = a;
+}
+
+// =================== CONTROLES ===================
+const teclas = {};
+addEventListener('keydown', (e) => { teclas[e.code] = true; });
+addEventListener('keyup', (e) => { teclas[e.code] = false; });
+addEventListener('blur', () => Object.keys(teclas).forEach((k) => { teclas[k] = false; }));
+
+let joy = { x: 0, z: 0 }, joyId = null;
+const joyEl = $('joystick'), palanca = $('palanca');
+function moverJoy(e) {
+  const r = joyEl.getBoundingClientRect();
+  let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const max = r.width / 2 - 12, d = Math.hypot(dx, dy);
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  palanca.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy = { x: dx / max, z: dy / max };
+}
+joyEl.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joyEl.setPointerCapture(e.pointerId); moverJoy(e); objetivo = null; });
+joyEl.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) moverJoy(e); });
+['pointerup', 'pointercancel'].forEach((t) => joyEl.addEventListener(t, (e) => {
+  if (e.pointerId !== joyId) return;
+  joyId = null; joy = { x: 0, z: 0 }; palanca.style.transform = '';
+}));
+
+// Click / toque en el suelo para caminar
+let objetivo = null;
+const rayo = new THREE.Raycaster();
+$('lienzo').addEventListener('pointerdown', (e) => {
+  if (modo !== 'jugando') return;
+  rayo.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camara);
+  const hit = rayo.intersectObject(suelo)[0];
+  if (hit) objetivo = hit.point.clone();
+});
+
+// =================== LÓGICA ===================
+let modo = 'carga';
+let pasoTimer = 0, bocinaTimer = 0, atrapando = false, avisoLobo = false;
+const vel = new THREE.Vector3();
+
+function enZonaSegura(x, z) { return ZONAS_SEGURAS.find((s) => Math.hypot(x - s.x, z - s.z) < s.r); }
+
+function resolverColisiones(p, radio) {
+  for (const o of obstaculos) {
+    const dx = p.x - o.x, dz = p.z - o.z, m = o.r + radio;
+    if (Math.abs(dx) > m || Math.abs(dz) > m) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < m && d > 1e-4) { p.x = o.x + (dx / d) * m; p.z = o.z + (dz / d) * m; }
+  }
+  for (const c of cajas) {
+    const cx = limitar(p.x, c.minX, c.maxX), cz = limitar(p.z, c.minZ, c.maxZ);
+    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d < radio) {
+      if (d > 1e-4) { p.x = cx + (dx / d) * radio; p.z = cz + (dz / d) * radio; }
+      else {
+        const opciones = [[c.minX - radio, p.z, p.x - c.minX], [c.maxX + radio, p.z, c.maxX - p.x], [p.x, c.minZ - radio, p.z - c.minZ], [p.x, c.maxZ + radio, c.maxZ - p.z]];
+        const mejor = opciones.sort((a, b) => a[2] - b[2])[0];
+        p.x = mejor[0]; p.z = mejor[1];
+      }
+    }
+  }
+  if (camion) {
+    const cp = camion.grupo.position, dx = p.x - cp.x, dz = p.z - cp.z, d = Math.hypot(dx, dz);
+    if (d < 1.7 + radio && d > 1e-4) { p.x = cp.x + (dx / d) * (1.7 + radio); p.z = cp.z + (dz / d) * (1.7 + radio); }
+  }
+  const d = Math.hypot(p.x, p.z);
+  if (d > 52) { p.x *= 52 / d; p.z *= 52 / d; }
+}
+
+function actualizarOperador(dt) {
+  let dx = 0, dz = 0;
+  if (teclas.KeyA || teclas.ArrowLeft) dx -= 1;
+  if (teclas.KeyD || teclas.ArrowRight) dx += 1;
+  if (teclas.KeyW || teclas.ArrowUp) dz -= 1;
+  if (teclas.KeyS || teclas.ArrowDown) dz += 1;
+  let correr = teclas.ShiftLeft || teclas.ShiftRight;
+  if (Math.hypot(joy.x, joy.z) > 0.15) { dx = joy.x; dz = joy.z; correr = Math.hypot(joy.x, joy.z) > 0.92; }
+  if (dx || dz) objetivo = null;
+  else if (objetivo) {
+    const ox = objetivo.x - operador.position.x, oz = objetivo.z - operador.position.z, d = Math.hypot(ox, oz);
+    if (d < 0.25) objetivo = null; else { dx = ox / d; dz = oz / d; correr = d > 6; }
+  }
+  if (atrapando) { dx = 0; dz = 0; }
+  const largo = Math.hypot(dx, dz);
+  const velMax = correr ? 4.8 : 2.7;
+  if (largo > 0.01) {
+    const n = Math.min(1, largo);
+    vel.x = (dx / largo) * velMax * n;
+    vel.z = (dz / largo) * velMax * n;
+    const angulo = Math.atan2(vel.x, vel.z);
+    let diff = angulo - operador.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    operador.rotation.y += diff * Math.min(1, dt * 12);
+  } else {
+    vel.multiplyScalar(Math.max(0, 1 - dt * 12));
+  }
+  const p = operador.position;
+  const antes = p.clone();
+  p.x += vel.x * dt; p.z += vel.z * dt;
+  resolverColisiones(p, 0.35);
+  p.y = alturaSuelo(p.x, p.z);
+  if (objetivo && p.distanceTo(antes) < 0.002 && largo > 0) objetivo = null;
+
+  const rapidez = vel.length();
+  if (rapidez > 3.6) animar('sprint'); else if (rapidez > 0.4) animar('walk'); else if (animActual !== acciones['pick-up'] && animActual !== acciones['emote-yes']) animar('idle');
+  if (acciones.walk) acciones.walk.timeScale = 1.1;
+  pasoTimer -= dt;
+  if (rapidez > 0.4 && pasoTimer <= 0) { sonar('pisada'); pasoTimer = rapidez > 3.6 ? 0.26 : 0.4; }
+}
+
+function actualizarLobos(dt, t) {
+  const p = operador.position;
+  const segura = enZonaSegura(p.x, p.z);
+  let persigue = false;
+  for (const l of lobos) {
+    const g = l.grupo, d = Math.hypot(g.position.x - p.x, g.position.z - p.z);
+    l.timer -= dt;
+    let tx = g.position.x, tz = g.position.z, v = 0;
+    if (l.estado === 'pasear') {
+      if (!l.destino || l.timer <= 0 || Math.hypot(g.position.x - l.destino.x, g.position.z - l.destino.z) < 0.4) {
+        l.destino = { x: l.casa.x + azar(-5, 5), z: l.casa.z + azar(-5, 5) };
+        l.timer = azar(2.5, 5);
+      }
+      tx = l.destino.x; tz = l.destino.z; v = 1.1;
+      if (modo === 'jugando' && !segura && !atrapando && d < 8) {
+        l.estado = 'alerta'; l.timer = 0.6; sonar('aullido');
+        if (!avisoLobo) { avisoLobo = true; Radio.mostrar('¡Un lobo te vio! Corre (Shift) hasta la fogata o la plaza: ahí no entran.'); }
+      }
+    } else if (l.estado === 'alerta') {
+      tx = p.x; tz = p.z; v = 0.001;
+      if (l.timer <= 0) { l.estado = 'perseguir'; l.timer = 7; sonar('grunido'); }
+    } else if (l.estado === 'perseguir') {
+      tx = p.x; tz = p.z; v = d < 2.5 ? 5.4 : 4.1; persigue = true;
+      if (segura || l.timer <= 0 || d > 16 || atrapando) l.estado = 'volver';
+      else if (d < 0.75) atrapado();
+    } else if (l.estado === 'volver') {
+      tx = l.casa.x; tz = l.casa.z; v = 2.2;
+      if (Math.hypot(g.position.x - tx, g.position.z - tz) < 1) { l.estado = 'pasear'; l.timer = 0; }
+    }
+    // no entran a zonas seguras
+    const z = enZonaSegura(g.position.x, g.position.z);
+    if (z) {
+      const a = Math.atan2(g.position.z - z.z, g.position.x - z.x);
+      tx = g.position.x + Math.cos(a) * 3; tz = g.position.z + Math.sin(a) * 3; v = Math.max(v, 3);
+      if (l.estado === 'perseguir') l.estado = 'volver';
+    }
+    const ddx = tx - g.position.x, ddz = tz - g.position.z, dd = Math.hypot(ddx, ddz);
+    if (dd > 0.05 && v > 0) {
+      const ang = Math.atan2(ddx, ddz);
+      let diff = Math.atan2(Math.sin(ang - g.rotation.y), Math.cos(ang - g.rotation.y));
+      g.rotation.y += diff * Math.min(1, dt * 8);
+      if (v > 0.01) { g.position.x += (ddx / dd) * v * dt; g.position.z += (ddz / dd) * v * dt; }
+    }
+    g.position.y = alturaSuelo(g.position.x, g.position.z);
+    // animación de patas y cola
+    const ritmo = v > 3 ? 16 : v > 0.5 ? 8 : 0;
+    l.fase += dt * ritmo;
+    l.patas.forEach((pt, i) => { pt.rotation.x = ritmo ? Math.sin(l.fase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.6 : 0; });
+    l.cola.rotation.y = Math.sin(t * 6 + l.fase) * 0.25;
+    l.cabeza.rotation.x = l.estado === 'alerta' ? -0.3 : 0;
+  }
+  $('alertaLobo').classList.toggle('oculto', !persigue);
+}
+
+function atrapado() {
+  if (atrapando) return;
+  atrapando = true;
+  sonar('golpe'); sonar('grunido');
+  const flash = document.createElement('div');
+  flash.style.cssText = 'position:fixed;inset:0;background:rgba(180,0,20,0.45);z-index:25;transition:opacity .9s;pointer-events:none';
+  document.body.appendChild(flash);
+  setTimeout(() => { flash.style.opacity = '0'; }, 120);
+  setTimeout(() => {
+    flash.remove();
+    const destino = ZONAS_SEGURAS.reduce((a, b) => (Math.hypot(b.x - operador.position.x, b.z - operador.position.z) < Math.hypot(a.x - operador.position.x, a.z - operador.position.z) ? b : a));
+    operador.position.set(destino.x + 1.5, 0, destino.z + 1.5);
+    operador.position.y = alturaSuelo(operador.position.x, operador.position.z);
+    lobos.forEach((l) => { l.estado = 'volver'; });
+    Radio.mostrar(`¡Un lobo te atrapó! Despertaste en ${destino.nombre}. Cuando te vean, corre con Shift.`);
+    atrapando = false;
+  }, 900);
+}
+
+function actualizarRegalos(dt, t) {
+  for (const r of regalos.slice()) {
+    r.o.rotation.y += dt * 1.2;
+    r.o.position.y = r.y0 + 0.15 + Math.sin(t * 2.5 + r.x) * 0.12;
+    r.b.material.opacity = 0.6 + Math.sin(t * 4 + r.z) * 0.3;
+    if (modo === 'jugando' && Math.hypot(r.x - operador.position.x, r.z - operador.position.z) < 1) {
+      regalos.splice(regalos.indexOf(r), 1);
+      escena.remove(r.o, r.b);
+      recogidos++;
+      $('textoRegalos').textContent = `${recogidos} / ${totalRegalos}`;
+      estallido(new THREE.Vector3(r.x, r.y0 + 0.6, r.z));
+      sonar('regalo');
+      if (acciones['pick-up']) { animar('pick-up', 0.1); setTimeout(() => animar('idle'), 700); }
+      Radio.mostrar(recogidos === totalRegalos ? '¡Encontraste todos los regalos perdidos! Excelente trabajo, operador.' : `¡Regalo recuperado! Van ${recogidos} de ${totalRegalos}.`);
+    }
+  }
+}
+
+function actualizarCamion(dt) {
+  const largo = CARRETERA.getLength();
+  camion.u = (camion.u + (4.2 * dt) / largo) % 1;
+  const p = CARRETERA.getPointAt(camion.u), tg = CARRETERA.getTangentAt(camion.u);
+  camion.grupo.position.set(p.x, alturaSuelo(p.x, p.z), p.z);
+  camion.grupo.rotation.y = Math.atan2(tg.x, tg.z);
+  camion.ruedas.forEach((r) => { r.rotation.x += dt * 12; });
+  bocinaTimer -= dt;
+  if (modo === 'jugando' && bocinaTimer <= 0 && camion.grupo.position.distanceTo(operador.position) < 6) {
+    sonar('bocina'); bocinaTimer = 10;
+    Radio.mostrar('¡Ahí va el camión DeltaX repartiendo el progreso por el Polo Norte!', 3000);
+  }
+}
+
+function actualizarNieve(dt, centro) {
+  const { pos, vel: v, n, p } = nieve;
+  for (let i = 0; i < n; i++) {
+    let y = pos[i * 3 + 1] - v[i] * dt;
+    let x = pos[i * 3] + Math.sin(y * 0.6 + i) * dt * 0.3;
+    if (y < 0) y += 22;
+    pos[i * 3] = x; pos[i * 3 + 1] = y;
+  }
+  p.geometry.attributes.position.needsUpdate = true;
+  p.position.set(centro.x, 0, centro.z);
+}
+
+// =================== CICLO PRINCIPAL ===================
+const reloj = new THREE.Clock();
+const camObjetivo = new THREE.Vector3();
+let anguloMenu = 0.6;
+
+function ciclo() {
+  const dt = Math.min(reloj.getDelta(), 0.05);
+  const t = reloj.elapsedTime;
+  auroraMat.uniforms.t.value = t;
+
+  if (operador) {
+    if (modo === 'jugando') actualizarOperador(dt);
+    mezclador.update(dt);
+    actualizarLobos(dt, t);
+    actualizarRegalos(dt, t);
+    actualizarCamion(dt);
+    if (fuego) {
+      const f = 1 + Math.sin(t * 17) * 0.08 + Math.sin(t * 7.3) * 0.06;
+      fuego.l1.scale.set(1, f, 1); fuego.l2.scale.set(1, 2 - f, 1);
+      fuego.luz.intensity = 20 + Math.sin(t * 13) * 3 + Math.sin(t * 29) * 2;
+    }
+    for (const e of estallidos.slice()) {
+      e.vida -= dt;
+      const a = e.p.geometry.attributes.position;
+      e.vel.forEach((v, i) => { v.y -= 4 * dt; a.setXYZ(i, a.getX(i) + v.x * dt, a.getY(i) + v.y * dt, a.getZ(i) + v.z * dt); });
+      a.needsUpdate = true;
+      e.p.material.opacity = Math.max(0, e.vida);
+      if (e.vida <= 0) { escena.remove(e.p); estallidos.splice(estallidos.indexOf(e), 1); }
+    }
+
+    // Cabañas que quedan entre la cámara y el jugador se vuelven transparentes
+    if (modo === 'jugando') {
+      const p = operador.position, c = camara.position;
+      const sx = c.x - p.x, sz = c.z - p.z, largo2 = sx * sx + sz * sz;
+      cabanas.forEach((cb) => {
+        const k = limitar(((cb.x - p.x) * sx + (cb.z - p.z) * sz) / largo2, 0, 1);
+        const dist = Math.hypot(p.x + sx * k - cb.x, p.z + sz * k - cb.z);
+        const tapa = k > 0.05 && dist < cb.radio + 0.6;
+        cb.opacidad += ((tapa ? 0.15 : 1) - cb.opacidad) * Math.min(1, dt * 8);
+        cb.mats.forEach((m) => { m.opacity = cb.opacidad; m.depthWrite = cb.opacidad > 0.95; });
+      });
+    }
+
+    // Los carteles se desvanecen si la cámara pasa muy cerca
+    carteles.forEach((c) => { c.material.opacity = limitar((camara.position.distanceTo(c.position) - 5) / 5, 0, 1); });
+
+    // Cámara
+    if (modo === 'jugando') {
+      camObjetivo.copy(operador.position).add(new THREE.Vector3(0, 6.2, 7.6));
+      camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * 4));
+      camara.lookAt(operador.position.x, operador.position.y + 0.8, operador.position.z);
+    } else {
+      anguloMenu += dt * 0.07;
+      camara.position.set(Math.cos(anguloMenu) * 21, 8.5, Math.sin(anguloMenu) * 21);
+      camara.lookAt(0, 2.2, 0);
+    }
+    const foco = modo === 'jugando' ? operador.position : new THREE.Vector3(0, 0, 0);
+    luna.position.copy(foco).add(DIR_LUNA);
+    luna.target.position.copy(foco);
+    actualizarNieve(dt, camara.position);
+  }
+  cielo.position.copy(camara.position);
+  composer.render();
+  requestAnimationFrame(ciclo);
+}
+
+// =================== INICIO ===================
+async function iniciar() {
+  try { await document.fonts.ready; } catch (e) { /* sigue */ }
+  await Promise.all(Object.entries(MODELOS).map(async ([k, ruta]) => {
+    recursos[k] = await cargador.loadAsync(`assets/${ruta}.glb`);
+  }));
+  construirMundo();
+  window.__demo = { operador, lobos, camion, estado: () => ({ modo, recogidos }) }; // para pruebas
+  modo = 'menu';
+  $('carga').classList.add('oculto');
+  $('menu').classList.remove('oculto');
+}
+
+$('btnJugar').addEventListener('click', () => {
+  try { Sonido.iniciar(); } catch (e) { /* sin audio */ }
+  modo = 'jugando';
+  $('menu').classList.add('oculto');
+  $('hud').classList.remove('oculto');
+  if (esTactil) $('joystick').classList.remove('oculto');
+  camara.position.copy(operador.position).add(new THREE.Vector3(6, 10, 14));
+  Radio.mostrar('Bienvenido al Polo Norte, operador. Hay 6 regalos perdidos: uno está en medio del lago congelado. ¡Cuidado con los lobos del bosque!', 6500);
+});
+$('btnAyuda').addEventListener('click', () => $('ayuda').classList.remove('oculto'));
+$('btnCerrarAyuda').addEventListener('click', () => $('ayuda').classList.add('oculto'));
+$('btnSonido').addEventListener('click', (e) => { e.stopPropagation(); try { Sonido.iniciar(); Sonido.alternar(); } catch (err) { /* sin audio */ } });
+try { Sonido.aplicarSilencio(); } catch (e) { /* sin audio */ }
+
+requestAnimationFrame(ciclo);
+iniciar().catch((err) => {
+  console.error(err);
+  $('textoCarga').textContent = 'No se pudo cargar el juego. Revisa tu conexión y recarga la página.';
+});

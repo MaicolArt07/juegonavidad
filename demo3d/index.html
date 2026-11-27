@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Operación Nochebuena 3D</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/demo.css">
+</head>
+<body>
+  <canvas id="lienzo"></canvas>
+
+  <!-- Pantalla de carga -->
+  <div id="carga" class="capa">
+    <div class="carga-titulo">Operación Nochebuena</div>
+    <div class="barra"><div id="barraCarga"></div></div>
+    <div id="textoCarga">Cargando el Polo Norte...</div>
+  </div>
+
+  <!-- Menú principal -->
+  <div id="menu" class="capa oculto">
+    <div class="panel-menu">
+      <div class="etiqueta">Una aventura navideña</div>
+      <h1>Operación<br><span>Nochebuena</span></h1>
+      <p class="descripcion">El Gruñón secuestró a Papá Noel. Como operador del taller, recorre el Polo Norte, encuentra los regalos perdidos y esquiva a los lobos del bosque.</p>
+      <button id="btnJugar" class="boton principal">Comenzar</button>
+      <button id="btnAyuda" class="boton">Cómo jugar</button>
+      <div class="nota-demo">Demo 3D · versión de prueba</div>
+    </div>
+    <div class="creditos">Modelos 3D: Kenney (CC0) · Motor: Three.js</div>
+  </div>
+
+  <!-- Ayuda -->
+  <div id="ayuda" class="capa oculto">
+    <div class="panel-ayuda">
+      <h2>Cómo jugar</h2>
+      <ul>
+        <li><b>Moverse:</b> flechas o WASD · en el teléfono, el joystick de la izquierda</li>
+        <li><b>Correr:</b> mantén Shift · en el teléfono, lleva el joystick hasta el borde</li>
+        <li><b>Caminar con el mouse:</b> haz click en el suelo</li>
+        <li><b>Regalos:</b> camina sobre ellos para recogerlos</li>
+        <li><b>Lobos:</b> si te ven, corre a la fogata o a la plaza del árbol: ahí no entran</li>
+      </ul>
+      <button id="btnCerrarAyuda" class="boton principal">Entendido</button>
+    </div>
+  </div>
+
+  <!-- HUD del juego -->
+  <div id="hud" class="oculto">
+    <div class="contador"><span class="icono-regalo"></span><span id="textoRegalos">0 / 6</span></div>
+    <div id="alertaLobo" class="alerta oculto">¡Un lobo te persigue! Corre a la fogata o a la plaza</div>
+    <div class="ayuda-teclas">WASD / flechas para moverte · Shift para correr · click para caminar</div>
+  </div>
+
+  <!-- Joystick táctil -->
+  <div id="joystick" class="oculto"><div id="palanca"></div></div>
+
+  <!-- Mensajes por radio -->
+  <div id="radio" aria-live="polite">
+    <div class="radio-icono">📻</div>
+    <div>
+      <div class="radio-nombre">DUENDE PIMIENTO · RADIO DEL TALLER</div>
+      <div class="radio-texto"></div>
+    </div>
+  </div>
+
+  <button id="btnSonido" title="Música y sonido">🔊</button>
+
+  <!-- Sonido (el mismo del juego 2D) -->
+  <script src="../js/progreso.js"></script>
+  <script src="../js/sonido.js"></script>
+  <script>Progreso.cargar();</script>
+
+  <!-- Three.js -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/demo.js"></script>
+</body>
+</html>
