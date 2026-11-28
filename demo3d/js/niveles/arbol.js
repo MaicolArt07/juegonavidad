@@ -2,7 +2,7 @@
 // Caen adornos, hay viento a media altura y la llave está tras unas hojas.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Nivel, Interfaz, ambienteNoche, Nieve, crearLlave, crearOperador, brillo, azar, limitar } from './base.js';
+import { Nivel, Interfaz, ambienteNoche, Nieve, crearLlave, crearOperador, clonarModelo, brillo, azar, limitar } from './base.js';
 
 const GRAVEDAD = 24, SALTO = 11.2, VEL = 4.6, ANCHO = 9;
 const COLORES_BOLAS = [0xe63946, 0xffd23f, 0x3a86ff, 0x9d4edd, 0x2fbf5a];
@@ -70,30 +70,25 @@ export class NivelArbol extends Nivel {
     this.cimaY = y;
     this.crearRama(0, y, 18, true);
 
-    // Tronco y copa del árbol gigante (al fondo)
-    const verde = [0x123524, 0x1b4d35, 0x16402c];
-    for (let i = 0; i < 14; i++) {
-      const yy = this.cimaY - i * 4.2;
-      const radio = 2 + i * 0.75;
-      const capa = new THREE.Mesh(new THREE.ConeGeometry(radio, 5.5, 18, 1, true), new THREE.MeshStandardMaterial({ color: verde[i % 3], roughness: 0.9, side: THREE.DoubleSide }));
-      capa.position.set(0, yy - 1, -4.5 - radio * 0.4);
-      capa.receiveShadow = true;
-      e.add(capa);
-      const nieve = new THREE.Mesh(new THREE.TorusGeometry(radio * 0.98, 0.18, 6, 30), new THREE.MeshStandardMaterial({ color: 0xf3f8ff, roughness: 0.9 }));
-      nieve.rotation.x = Math.PI / 2; nieve.position.set(0, yy - 3.6, -4.5 - radio * 0.4);
-      e.add(nieve);
+    // El árbol gigante del fondo: el mismo árbol decorado del pueblo, enorme
+    const gigante = clonarModelo(this.ctx, 'arbolDecorado', (this.cimaY + 6) / 2.29);
+    gigante.position.set(0, -0.5, -30);
+    e.add(gigante);
+    // Bosque nevado alrededor, para que no quede una llanura vacía
+    const tipos = ['arbolA', 'arbolB', 'arbolC', 'arbol'];
+    for (let i = 0; i < 46; i++) {
+      const lado = i % 2 ? 1 : -1;
+      const a = clonarModelo(this.ctx, tipos[i % 4], azar(2.2, 4.5));
+      a.position.set(lado * azar(11, 34), 0, azar(-30, -6));
+      a.rotation.y = azar(0, 6);
+      e.add(a);
     }
-    // Luces del árbol (una sola pieza con muchas bolitas)
-    const n = 140, bolitas = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial(), n);
-    const m = new THREE.Matrix4(), col = new THREE.Color();
-    for (let i = 0; i < n; i++) {
-      const yy = azar(1, this.cimaY - 1), radio = 2 + (this.cimaY - yy) / 4.2 * 0.75;
-      const a = azar(-1.2, 1.2);
-      m.makeTranslation(Math.sin(a) * radio * 0.9, yy, -4.5 - radio * 0.4 + Math.cos(a) * radio * 0.9);
-      bolitas.setMatrixAt(i, m);
-      bolitas.setColorAt(i, col.setHex(COLORES_BOLAS[i % 5]));
-    }
-    e.add(bolitas);
+    // Luces cálidas que iluminan el árbol desde el frente
+    [[-9, 12], [9, 26], [-9, 40]].forEach(([x, y]) => {
+      const l = new THREE.PointLight(0xffd27a, 26, 30, 2);
+      l.position.set(x, y, -4);
+      e.add(l);
+    });
 
     // Estrella de la cima
     this.estrella = new THREE.Mesh(geoEstrella(1.2, 0.5, 0.3), new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 1.2, metalness: 0.5, roughness: 0.3 }));

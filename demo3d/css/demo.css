@@ -86,6 +86,30 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
 #btnVista.cambio { transform: scale(1.08); border-color: var(--oro); }
 .tecla-v { font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.15); }
 
+/* ---- Camión y siguiente puesto ---- */
+#btnCamion {
+  position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 12px 20px; border-radius: 30px; border: 1px solid rgba(255, 154, 46, 0.6); background: rgba(40, 20, 5, 0.75);
+  backdrop-filter: blur(10px); color: #fff; font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 15px;
+  cursor: pointer; pointer-events: auto; box-shadow: 0 8px 26px rgba(255, 122, 0, 0.3); transition: opacity 0.3s;
+}
+#rutaInfo {
+  position: absolute; top: 74px; left: 18px; display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+  border-radius: 20px; background: var(--vidrio); border: 1px solid rgba(255, 210, 63, 0.45); color: var(--oro-claro);
+  font-weight: 600; font-size: 13px; backdrop-filter: blur(8px); transition: opacity 0.3s;
+}
+#listaNiveles { display: grid; gap: 10px; margin: 10px 0 18px; }
+.tarjeta-nivel {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; text-align: left; cursor: pointer;
+  border: 1px solid var(--borde); background: rgba(255, 255, 255, 0.06); color: var(--texto); font-family: 'Montserrat', sans-serif;
+  transition: background 0.2s, transform 0.2s;
+}
+.tarjeta-nivel:hover { background: rgba(255, 210, 63, 0.12); transform: translateX(4px); }
+.tarjeta-nivel .num { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; background: linear-gradient(135deg, #e0313f, #9e0d22); }
+.tarjeta-nivel b { display: block; font-size: 15px; }
+.tarjeta-nivel small { color: var(--suave); font-size: 12px; }
+#selectorNiveles { justify-content: center; background: rgba(5, 10, 26, 0.6); z-index: 26; }
+
 /* ---- Aviso de zona ---- */
 #avisoZona {
   position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 18px;
@@ -195,6 +219,9 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
   #minimapa { width: 120px; height: 120px; top: 12px; right: 12px; }
   #btnVista { top: 142px; right: 12px; padding: 8px 10px; }
   #btnVista .tecla-v { display: none; }
+  #btnCamion { bottom: 175px; }
+  #btnCamion .tecla-v { display: none; }
+  #rutaInfo { top: 64px; font-size: 12px; }
   #avisoZona { bottom: 175px; padding: 10px 12px 10px 16px; }
   #zonaNombre { font-size: 16px; }
   #nivelDerecha { top: 64px; right: auto; left: 18px; font-size: 14px; }

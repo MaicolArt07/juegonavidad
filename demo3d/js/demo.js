@@ -224,6 +224,7 @@ const SALIDAS = [
   { pts: [[0, -17], [0, -23], [0, -30], [0, -37], [0, -46]], barrera: [0, -29.5], obras: true },
 ];
 SALIDAS.forEach((s) => { s.curva = curva(s.pts); });
+const PARADA = { x: -8.5, z: 12, rumbo: 2.53 }; // donde el camión DeltaX te espera
 
 CAMINOS.forEach((c) => cinta(c, 1.5, 0xc7d3e6));
 SALIDAS.forEach((s) => cinta(s.curva, 2.2, 0xb5c1d6));
@@ -232,6 +233,7 @@ cinta(CARRETERA, 2.8, 0xb5c1d6, true);
 const muestrasCamino = [];
 CAMINOS.forEach((c) => c.getSpacedPoints(60).forEach((p) => muestrasCamino.push([p.x, p.z, 1.9])));
 SALIDAS.forEach((s) => s.curva.getSpacedPoints(40).forEach((p) => muestrasCamino.push([p.x, p.z, 2.4])));
+muestrasCamino.push([PARADA.x, PARADA.z, 3.4], [PARADA.x - 2.6, PARADA.z + 0.6, 1.5]);
 CARRETERA.getSpacedPoints(160).forEach((p) => muestrasCamino.push([p.x, p.z, 2.6]));
 
 // Plaza
@@ -786,7 +788,11 @@ function construirMundo() {
 
   // Camión DeltaX
   camion = crearCamion();
-  camion.u = 0.15;
+  camion.v = 0;
+  camion.grupo.position.set(PARADA.x, alturaSuelo(PARADA.x, PARADA.z), PARADA.z);
+  camion.grupo.rotation.y = PARADA.rumbo;
+  crearParada();
+  crearGuia();
   escena.add(camion.grupo);
 
   // Lobos
@@ -828,7 +834,8 @@ function animar(nombre, fundido = 0.25) {
 const teclas = {};
 addEventListener('keydown', (e) => {
   teclas[e.code] = true;
-  if ((e.code === 'Enter' || e.code === 'KeyE') && modo === 'jugando' && zonaCerca) entrarNivel(zonaCerca.indice);
+  if (e.code === 'Enter' && modo === 'jugando' && zonaCerca) { if (conduciendo) bajarCamion(); entrarNivel(zonaCerca.indice); }
+  if (e.code === 'KeyE' && modo === 'jugando' && !e.repeat) { if (conduciendo) bajarCamion(); else subirCamion(); }
   if (e.code === 'KeyV' && modo === 'jugando' && !e.repeat) cambiarVista(1);
   if (e.code === 'Escape' && modo === 'nivel' && $('resultado').classList.contains('oculto')) salirNivel();
   if (!e.repeat && hielo.estado === 'hundido') {
@@ -949,7 +956,7 @@ function resolverColisiones(p, radio) {
       }
     }
   }
-  if (camion) {
+  if (camion && !conduciendo) {
     const cp = camion.grupo.position, dx = p.x - cp.x, dz = p.z - cp.z, d = Math.hypot(dx, dz);
     if (d < 1.7 + radio && d > 1e-4) { p.x = cp.x + (dx / d) * (1.7 + radio); p.z = cp.z + (dz / d) * (1.7 + radio); }
   }
@@ -1032,7 +1039,7 @@ function actualizarLobos(dt, t) {
         l.timer = azar(2.5, 5);
       }
       tx = l.destino.x; tz = l.destino.z; v = 1.1;
-      if (modo === 'jugando' && !segura && !atrapando && hielo.estado === 'normal' && d < 8) {
+      if (modo === 'jugando' && !segura && !atrapando && !conduciendo && hielo.estado === 'normal' && d < 8) {
         l.estado = 'alerta'; l.timer = 0.6; sonar('aullido');
         if (!avisoLobo) { avisoLobo = true; Radio.mostrar('¡Un lobo te vio! Corre (Shift) hasta la fogata o la plaza: ahí no entran.'); }
       }
@@ -1041,7 +1048,7 @@ function actualizarLobos(dt, t) {
       if (l.timer <= 0) { l.estado = 'perseguir'; l.timer = 7; sonar('grunido'); }
     } else if (l.estado === 'perseguir') {
       tx = p.x; tz = p.z; v = d < 2.5 ? 5.4 : 4.1; persigue = true;
-      if (segura || l.timer <= 0 || d > 16 || atrapando || hielo.estado !== 'normal') l.estado = 'volver';
+      if (segura || l.timer <= 0 || d > 16 || atrapando || conduciendo || hielo.estado !== 'normal') l.estado = 'volver';
       else if (d < 0.75) atrapado();
     } else if (l.estado === 'volver') {
       tx = l.casa.x; tz = l.casa.z; v = 2.2;
@@ -1107,17 +1114,155 @@ function actualizarRegalos(dt, t) {
   }
 }
 
+// =================== CAMIÓN DeltaX: te espera y lo manejas ===================
+let conduciendo = false, motorCamion = null, avisoCamion = false;
+let haz = null, flechaGuia = null, destino = null, guiaTimer = 0;
+
+function crearParada() {
+  const px = PARADA.x - 2.6, pz = PARADA.z + 0.6, y = alturaSuelo(px, pz);
+  const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 10), new THREE.MeshStandardMaterial({ color: 0x3a3f4b, metalness: 0.5, roughness: 0.4 }));
+  poste.position.set(px, y + 1.3, pz); poste.castShadow = true;
+  escena.add(poste);
+  const placa = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.7, 0.1, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0xff7a00, emissive: 0xff5a00, emissiveIntensity: 0.45 }));
+  placa.position.set(px, y + 2.45, pz); placa.castShadow = true;
+  escena.add(placa);
+  cartel('Parada DeltaX', px, y + 3.35, pz, '#ffa040');
+  obstaculos.push({ x: px, z: pz, r: 0.2 });
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(2.5, 2.7, 48), new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.4, depthWrite: false }));
+  anillo.rotation.x = -Math.PI / 2;
+  anillo.position.set(PARADA.x, alturaSuelo(PARADA.x, PARADA.z) + 0.06, PARADA.z);
+  escena.add(anillo);
+}
+
+// Haz de luz en el siguiente puesto y flecha que apunta hacia él
+function crearGuia() {
+  haz = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 60, 24, 1, true), new THREE.MeshBasicMaterial({
+    color: 0xffd23f, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  }));
+  haz.visible = false;
+  escena.add(haz);
+  flechaGuia = new THREE.Group();
+  const punta = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.8, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+  punta.rotation.x = Math.PI / 2; // apunta hacia adelante (+z)
+  flechaGuia.add(punta);
+  flechaGuia.visible = false;
+  escena.add(flechaGuia);
+}
+
+// El siguiente puesto: la primera zona abierta que todavía no tiene su llave (o la Fortaleza si falta rescatar a Papá Noel)
+function siguientePuesto() {
+  for (let i = 0; i < NIVELES.length; i++) {
+    if (!Progreso.desbloqueado(i)) continue;
+    const hecho = i < NIVELES.length - 1 ? Progreso.tieneLlave(NIVELES[i].id) : Progreso.datos.completo;
+    if (!hecho) return ZONAS.find((z) => z.indice === i) || null;
+  }
+  return null;
+}
+
+function actualizarGuia(dt, t) {
+  guiaTimer -= dt;
+  if (guiaTimer <= 0) { guiaTimer = 0.5; destino = siguientePuesto(); }
+  if (!destino || modo !== 'jugando') {
+    haz.visible = false; flechaGuia.visible = false;
+    $('rutaInfo').classList.add('oculto');
+    return;
+  }
+  const desde = conduciendo ? camion.grupo.position : operador.position;
+  haz.visible = true;
+  haz.position.set(destino.x, alturaSuelo(destino.x, destino.z) + 30, destino.z);
+  haz.material.opacity = 0.13 + Math.sin(t * 3) * 0.05;
+  const dx = destino.x - desde.x, dz = destino.z - desde.z, d = Math.hypot(dx, dz);
+  flechaGuia.visible = d > 4.5 && vista().id !== 'primera';
+  flechaGuia.position.set(desde.x, desde.y + (conduciendo ? 2.9 : 2.0) + Math.sin(t * 4) * 0.08, desde.z);
+  flechaGuia.rotation.y = Math.atan2(dx, dz);
+  $('rutaInfo').classList.remove('oculto');
+  $('rutaTexto').textContent = `Siguiente puesto: ${NIVELES[destino.indice].nombre} · ${Math.round(d)} m`;
+}
+
+function subirCamion() {
+  if (conduciendo || modo !== 'jugando' || hielo.estado !== 'normal') return;
+  if (camion.grupo.position.distanceTo(operador.position) > 3.8) return;
+  conduciendo = true;
+  objetivo = null; vel.set(0, 0, 0);
+  operador.visible = false;
+  camion.v = 0;
+  saltarCamara = true;
+  try { motorCamion = Sonido.motor(); } catch (e) { motorCamion = null; }
+  sonar('portazo');
+  $('btnCamionTexto').textContent = 'Bajar del camión';
+  if (!avisoCamion) {
+    avisoCamion = true;
+    Radio.mostrar('¡Arriba, operador! W o flecha arriba para acelerar, S para frenar, A y D para girar. Sigue la luz dorada hasta el siguiente puesto.', 6500);
+  }
+}
+
+function bajarCamion() {
+  if (!conduciendo) return;
+  conduciendo = false;
+  motorCamion?.detener(); motorCamion = null;
+  sonar('portazo');
+  const g = camion.grupo, r = g.rotation.y;
+  const lx = g.position.x + Math.cos(r) * 2.4, lz = g.position.z - Math.sin(r) * 2.4; // se baja por el costado
+  operador.position.set(lx, alturaSuelo(lx, lz), lz);
+  resolverColisiones(operador.position, 0.35);
+  operador.position.y = alturaSuelo(operador.position.x, operador.position.z);
+  operador.rotation.y = r; rumbo = r;
+  operador.visible = vista().id !== 'primera';
+  camion.v = 0;
+  saltarCamara = true;
+  $('btnCamionTexto').textContent = 'Subir al camión';
+}
+
+function actualizarConduccion(dt) {
+  const g = camion.grupo;
+  let acel = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0);
+  let giro = (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) - (teclas.KeyD || teclas.ArrowRight ? 1 : 0);
+  if (Math.hypot(joy.x, joy.z) > 0.15) { acel = -joy.z; giro = -joy.x; }
+  if (acel > 0) camion.v += (camion.v < 0 ? 16 : 7) * acel * dt;
+  else if (acel < 0) camion.v += (camion.v > 0 ? 16 : 5) * acel * dt;
+  else camion.v *= Math.max(0, 1 - dt * 1.3);
+  camion.v = limitar(camion.v, -5, 14);
+  g.rotation.y += giro * 1.7 * dt * limitar(camion.v / 5, -1, 1);
+  const r = g.rotation.y, p = g.position;
+  p.x += Math.sin(r) * camion.v * dt;
+  p.z += Math.cos(r) * camion.v * dt;
+  // choques con árboles, cabañas, rocas, barreras y la cerca
+  let choco = false;
+  for (const o of obstaculos) {
+    const dx = p.x - o.x, dz = p.z - o.z, m = o.r + 1.45;
+    if (Math.abs(dx) > m || Math.abs(dz) > m) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < m && d > 1e-4) { p.x = o.x + (dx / d) * m; p.z = o.z + (dz / d) * m; choco = true; }
+  }
+  for (const c of cajas) {
+    const cx = limitar(p.x, c.minX, c.maxX), cz = limitar(p.z, c.minZ, c.maxZ);
+    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d < 1.45) { if (d > 1e-4) { p.x = cx + (dx / d) * 1.45; p.z = cz + (dz / d) * 1.45; } choco = true; }
+  }
+  const dl = Math.hypot(p.x, p.z), lim = CERCA_R - 2;
+  if (dl > lim) { p.x *= lim / dl; p.z *= lim / dl; choco = true; }
+  if (choco) {
+    if (Math.abs(camion.v) > 4) { sonar('golpe'); sacudida = 0.25; }
+    camion.v *= -0.25;
+  }
+  p.y = alturaSuelo(p.x, p.z);
+  operador.position.copy(p);      // el operador va dentro del camión
+  operador.rotation.y = r;
+  camion.ruedas.forEach((rueda) => { rueda.rotation.x += camion.v * dt * 3; });
+  motorCamion?.velocidad(camion.v);
+}
+
+// El camión estacionado espera al operador
 function actualizarCamion(dt) {
-  const largo = CARRETERA.getLength();
-  camion.u = (camion.u + (4.2 * dt) / largo) % 1;
-  const p = CARRETERA.getPointAt(camion.u), tg = CARRETERA.getTangentAt(camion.u);
-  camion.grupo.position.set(p.x, alturaSuelo(p.x, p.z), p.z);
-  camion.grupo.rotation.y = Math.atan2(tg.x, tg.z);
-  camion.ruedas.forEach((r) => { r.rotation.x += dt * 12; });
+  if (conduciendo) { $('btnCamion').classList.toggle('oculto', modo !== 'jugando'); return; }
+  const d = camion.grupo.position.distanceTo(operador.position);
+  const cerca = modo === 'jugando' && d < 3.8 && hielo.estado === 'normal';
+  $('btnCamion').classList.toggle('oculto', !cerca);
   bocinaTimer -= dt;
-  if (modo === 'jugando' && bocinaTimer <= 0 && camion.grupo.position.distanceTo(operador.position) < 6) {
-    sonar('bocina'); bocinaTimer = 10;
-    Radio.mostrar('¡Ahí va el camión DeltaX repartiendo el progreso por el Polo Norte!', 3000);
+  if (cerca && bocinaTimer <= 0) {
+    bocinaTimer = 14;
+    sonar('bocina');
+    Radio.mostrar('El camión DeltaX te está esperando. Presiona E (o el botón) para subir y manejar.', 3800);
   }
 }
 
@@ -1361,6 +1506,13 @@ function dibujarMinimapa() {
     c.fillStyle = '#ffd23f'; c.fillRect(x - 4, y - 4, 8, 8);
     c.fillStyle = '#c8102e'; c.fillRect(x - 1, y - 4, 2, 8); c.fillRect(x - 4, y - 1, 8, 2);
   });
+  // siguiente puesto
+  if (destino) {
+    [x, y] = aMini(destino.x, destino.z);
+    const pulso = 7 + (performance.now() / 120) % 9;
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, pulso, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fill();
+  }
   // camión
   [x, y] = aMini(camion.grupo.position.x, camion.grupo.position.z);
   c.save(); c.translate(x, y); c.rotate(-camion.grupo.rotation.y);
@@ -1593,7 +1745,7 @@ $('btnReintentar').addEventListener('click', () => {
 });
 $('btnVolverMapa').addEventListener('click', () => salirNivel());
 $('btnSalirNivel').addEventListener('click', () => { if (modo === 'nivel') salirNivel(); });
-$('btnEntrar').addEventListener('click', () => { if (zonaCerca) entrarNivel(zonaCerca.indice); });
+$('btnEntrar').addEventListener('click', () => { if (!zonaCerca) return; if (conduciendo) bajarCamion(); entrarNivel(zonaCerca.indice); });
 
 // Llaves en el HUD del mapa
 let iconoLlaveURL = '';
@@ -1659,7 +1811,8 @@ function ciclo() {
   }
 
   if (operador) {
-    if (modo === 'jugando' && hielo.estado === 'normal') actualizarOperador(dt);
+    if (modo === 'jugando' && hielo.estado === 'normal') { if (conduciendo) actualizarConduccion(dt); else actualizarOperador(dt); }
+    actualizarGuia(dt, t);
     actualizarHielo(dt, t);
     mezclador.update(dt);
     // Obras: luces que parpadean y aviso al acercarse
@@ -1678,13 +1831,13 @@ function ciclo() {
       if (miniTimer <= 0) { dibujarMinimapa(); miniTimer = 1 / 12; }
       let cerca = null;
       ZONAS.forEach((z) => {
-        if (Progreso.desbloqueado(z.indice) && Math.hypot(z.x - operador.position.x, z.z - operador.position.z) < 2.4) cerca = z;
+        if (Progreso.desbloqueado(z.indice) && Math.hypot(z.x - operador.position.x, z.z - operador.position.z) < (conduciendo ? 4.5 : 2.4)) cerca = z;
       });
       if (cerca !== zonaCerca) {
         zonaCerca = cerca;
         if (cerca) {
           $('zonaNombre').textContent = NIVELES[cerca.indice].nombre;
-          $('zonaInfo').textContent = textoZona(cerca.indice);
+          $('zonaInfo').textContent = conduciendo ? 'Enter: bajar del camión y entrar' : textoZona(cerca.indice);
           sonar('click');
         }
         $('avisoZona').classList.toggle('oculto', !cerca);
@@ -1750,6 +1903,14 @@ function ciclo() {
 
     // Cámara
     if (modo === 'jugando') {
+      if (conduciendo) {
+        const cp = camion.grupo.position, r = camion.grupo.rotation.y, cx = Math.sin(r), cz = Math.cos(r);
+        const dist = Math.max(4, distanciaLibre(cp, -cx, -cz, 9 * zoomVista));
+        camObjetivo.set(cp.x - cx * dist, cp.y + 4.3 * zoomVista, cp.z - cz * dist);
+        if (saltarCamara) { camara.position.copy(camObjetivo); saltarCamara = false; }
+        else camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * 5));
+        camara.lookAt(cp.x + cx * 4, cp.y + 1.2, cp.z + cz * 4);
+      } else {
       const p = operador.position, v = vista().id;
       const fx = Math.sin(rumbo), fz = Math.cos(rumbo);
       const mirar = new THREE.Vector3(p.x, p.y + 0.8, p.z);
@@ -1780,6 +1941,7 @@ function ciclo() {
       if (saltarCamara) { camara.position.copy(camObjetivo); saltarCamara = false; }
       else camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * suave));
       camara.lookAt(mirar);
+      }
       if (sacudida > 0.001) {
         camara.position.x += azar(-1, 1) * sacudida;
         camara.position.y += azar(-1, 1) * sacudida;
@@ -1821,15 +1983,34 @@ async function iniciar() {
   $('menu').classList.remove('oculto');
 }
 
-$('btnJugar').addEventListener('click', () => {
+function comenzar() {
+  if (modo !== 'menu') return;
   try { Sonido.iniciar(); } catch (e) { /* sin audio */ }
   modo = 'jugando';
   $('menu').classList.add('oculto');
   $('hud').classList.remove('oculto');
   if (esTactil) $('joystick').classList.remove('oculto');
   camara.position.copy(operador.position).add(new THREE.Vector3(6, 10, 14));
-  Radio.mostrar('Bienvenido al Polo Norte, operador. Hay 6 regalos perdidos: uno está en medio del lago congelado. ¡Cuidado con los lobos del bosque!', 6500);
+  Radio.mostrar('Bienvenido al Polo Norte, operador. El camión DeltaX te espera en la parada: súbete con E y sigue la luz dorada hasta el siguiente puesto.', 6500);
+}
+$('btnJugar').addEventListener('click', comenzar);
+$('btnNiveles').addEventListener('click', () => {
+  $('listaNiveles').innerHTML = NIVELES.map((n, i) => {
+    const e = Progreso.estrellas(n.id);
+    return `<button class="tarjeta-nivel" data-i="${i}"><span class="num">${i + 1}</span><span class="txt"><b>${n.nombre}</b><small>${n.mecanica} · Estrellas ${e}/3</small></span></button>`;
+  }).join('');
+  $('selectorNiveles').classList.remove('oculto');
 });
+$('listaNiveles').addEventListener('click', (e) => {
+  const b = e.target.closest('.tarjeta-nivel');
+  if (!b) return;
+  $('selectorNiveles').classList.add('oculto');
+  comenzar();
+  setTimeout(() => entrarNivel(Number(b.dataset.i)), 150);
+});
+$('btnCerrarNiveles').addEventListener('click', () => $('selectorNiveles').classList.add('oculto'));
+$('btnIntroSalir').addEventListener('click', () => { if (modo === 'nivel') salirNivel(); });
+$('btnCamion').addEventListener('click', (e) => { e.stopPropagation(); if (conduciendo) bajarCamion(); else subirCamion(); });
 $('btnAyuda').addEventListener('click', () => $('ayuda').classList.remove('oculto'));
 $('btnVista').addEventListener('click', (e) => { e.stopPropagation(); if (modo === 'jugando') cambiarVista(1); });
 $('nombreVista').textContent = VISTAS[0].nombre;

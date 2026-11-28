@@ -164,7 +164,7 @@ const Sonido = {
 
   // Motor del camión: ronroneo que sigue sonando hasta llamar a .detener()
   motor() {
-    if (!this.ctx) return { acelerar() {}, detener() {} };
+    if (!this.ctx) return { acelerar() {}, velocidad() {}, detener() {} };
     const t = this.ctx.currentTime;
     const o = this.ctx.createOscillator();
     o.type = 'sawtooth';
@@ -189,6 +189,13 @@ const Sonido = {
         const a = ctx.currentTime;
         o.frequency.linearRampToValueAtTime(95, a + 0.9);
         g.gain.linearRampToValueAtTime(0.3, a + 0.4);
+      },
+      // el sonido sube con la velocidad (para manejar el camión)
+      velocidad(v) {
+        if (apagado) return;
+        const a = ctx.currentTime;
+        o.frequency.setTargetAtTime(46 + Math.abs(v) * 5.5, a, 0.12);
+        g.gain.setTargetAtTime(0.16 + Math.min(Math.abs(v), 14) * 0.012, a, 0.15);
       },
       detener() {
         if (apagado) return;
