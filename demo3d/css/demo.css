@@ -110,6 +110,14 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
 .tarjeta-nivel small { color: var(--suave); font-size: 12px; }
 #selectorNiveles { justify-content: center; background: rgba(5, 10, 26, 0.6); z-index: 26; }
 
+/* ---- Tormenta ---- */
+#relojTormenta { position: absolute; top: 116px; left: 18px; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 20px; background: var(--vidrio); border: 1px solid var(--borde); font-weight: 600; font-size: 13px; backdrop-filter: blur(8px); }
+#relojTormenta.peligro { background: rgba(60, 90, 150, 0.85); border-color: #caf0f8; color: #fff; animation: latido 0.6s infinite alternate; }
+#contCalor { position: absolute; top: 156px; left: 18px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: #ffd6a5; transition: opacity 0.3s; }
+.calor-barra { width: 150px; height: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.3); overflow: hidden; }
+#barraCalor { height: 100%; width: 100%; background: #ffb347; transition: width 0.3s; }
+.zzz { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Cinzel', serif; font-size: 48px; color: #caf0f8; letter-spacing: 6px; }
+
 /* ---- Aviso de zona ---- */
 #avisoZona {
   position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 18px;
@@ -222,6 +230,8 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
   #btnCamion { bottom: 175px; }
   #btnCamion .tecla-v { display: none; }
   #rutaInfo { top: 64px; font-size: 12px; }
+  #relojTormenta { top: 102px; font-size: 12px; }
+  #contCalor { top: 140px; }
   #avisoZona { bottom: 175px; padding: 10px 12px 10px 16px; }
   #zonaNombre { font-size: 16px; }
   #nivelDerecha { top: 64px; right: auto; left: 18px; font-size: 14px; }

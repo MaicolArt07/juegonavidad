@@ -195,17 +195,18 @@ export function crearOperador(ctx) {
   const mezclador = new THREE.AnimationMixer(modelo);
   const acciones = {};
   ctx.recursos.operador.animations.forEach((c) => { acciones[c.name] = mezclador.clipAction(c); });
-  let actual = null;
+  let actual = null, nombreActual = '';
   const animar = (nombre, fundido = 0.2, unaVez = false) => {
     const a = acciones[nombre];
     if (!a || actual === a) return;
+    nombreActual = nombre;
     a.reset();
     if (unaVez) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } else a.setLoop(THREE.LoopRepeat);
     a.fadeIn(fundido).play();
     if (actual) actual.fadeOut(fundido);
     actual = a;
   };
-  return { modelo, mezclador, acciones, animar };
+  return { modelo, mezclador, acciones, animar, get actual() { return nombreActual; } };
 }
 
 // ----- Interfaz del nivel (HTML) -----

@@ -11,6 +11,7 @@ import { NivelTaller } from './niveles/taller.js';
 import { NivelBosque } from './niveles/bosque.js';
 import { NivelArbol } from './niveles/arbol.js';
 import { NivelFortaleza, crearSanta } from './niveles/fortaleza.js';
+import { CasaInterior } from './niveles/casa.js';
 import { crearLlave } from './niveles/base.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,7 +63,8 @@ addEventListener('resize', () => {
 });
 
 // =================== LUCES ===================
-escena.add(new THREE.HemisphereLight(0x9fb8ff, 0x2a3350, 0.9));
+const hemiMapa = new THREE.HemisphereLight(0x9fb8ff, 0x2a3350, 0.9);
+escena.add(hemiMapa);
 const luna = new THREE.DirectionalLight(0xc4d4ff, 1.7);
 luna.castShadow = true;
 luna.shadow.mapSize.set(esTactil ? 1024 : 2048, esTactil ? 1024 : 2048);
@@ -1161,7 +1163,7 @@ function siguientePuesto() {
 
 function actualizarGuia(dt, t) {
   guiaTimer -= dt;
-  if (guiaTimer <= 0) { guiaTimer = 0.5; destino = siguientePuesto(); }
+  if (guiaTimer <= 0) { guiaTimer = 0.5; destino = tormenta.activa ? ZONA_CASA : siguientePuesto(); }
   if (!destino || modo !== 'jugando') {
     haz.visible = false; flechaGuia.visible = false;
     $('rutaInfo').classList.add('oculto');
@@ -1176,7 +1178,7 @@ function actualizarGuia(dt, t) {
   flechaGuia.position.set(desde.x, desde.y + (conduciendo ? 2.9 : 2.0) + Math.sin(t * 4) * 0.08, desde.z);
   flechaGuia.rotation.y = Math.atan2(dx, dz);
   $('rutaInfo').classList.remove('oculto');
-  $('rutaTexto').textContent = `Siguiente puesto: ${NIVELES[destino.indice].nombre} · ${Math.round(d)} m`;
+  $('rutaTexto').textContent = destino.indice === 'casa' ? `Refugio: tu cabaña · ${Math.round(d)} m` : `Siguiente puesto: ${NIVELES[destino.indice].nombre} · ${Math.round(d)} m`;
 }
 
 function subirCamion() {
@@ -1269,9 +1271,10 @@ function actualizarCamion(dt) {
 function actualizarNieve(dt, centro) {
   const { pos, vel: v, n, p } = nieve;
   for (let i = 0; i < n; i++) {
-    let y = pos[i * 3 + 1] - v[i] * dt;
-    let x = pos[i * 3] + Math.sin(y * 0.6 + i) * dt * 0.3;
+    let y = pos[i * 3 + 1] - v[i] * dt * (1 + tormenta.fuerza * 2.6);
+    let x = pos[i * 3] + Math.sin(y * 0.6 + i) * dt * 0.3 + tormenta.fuerza * 9 * dt;
     if (y < 0) y += 22;
+    if (x > 30) x -= 60;
     pos[i * 3] = x; pos[i * 3 + 1] = y;
   }
   p.geometry.attributes.position.needsUpdate = true;
@@ -1570,6 +1573,7 @@ function prepararZonas() {
   ZONAS.push({ indice: 0, x: 6.0, z: -8.95, angulo: Math.PI / 2, taller: true });
   SALIDAS.forEach((s) => { if (s.nivel !== undefined) ZONAS.push({ indice: s.nivel, x: s.barrera[0], z: s.barrera[1], angulo: s.angulo }); });
   ZONAS.forEach((z) => actualizarZona(z, false));
+  crearPuertaCasa();
 }
 
 function actualizarZona(z, animar) {
@@ -1655,7 +1659,8 @@ function crearNivel(indice) {
   $('radio').classList.remove('visible');
   $('avisoZona').classList.add('oculto');
   zonaCerca = null;
-  nivelActual = new CLASES[indice](ctx, indice, (res) => terminoNivel(indice, res));
+  const Clase = indice === 'casa' ? CasaInterior : CLASES[indice];
+  nivelActual = new Clase(ctx, indice, (res) => terminoNivel(indice, res));
   pasoRender.scene = nivelActual.escena;
   pasoRender.camera = nivelActual.camara;
   if (esTactil) {
@@ -1698,6 +1703,7 @@ function salirNivel(despues) {
 }
 
 function terminoNivel(indice, res) {
+  if (indice === 'casa') { salirNivel(); return; }
   const id = NIVELES[indice].id;
   const yaTenia = Progreso.tieneLlave(id);
   if (res.gano) {
@@ -1779,6 +1785,129 @@ $('btnSeguir').addEventListener('click', () => {
   Radio.mostrar('¡Feliz Navidad, operador! Puedes seguir recorriendo el Polo Norte y buscando los regalos perdidos.', 5000);
 });
 
+// =================== TORMENTA DE NIEVE ===================
+const DURACION_CALMA = 210, DURACION_TORMENTA = 75;
+const tormenta = { cuenta: DURACION_CALMA, activa: false, fuerza: 0, duracion: 0, frio: 100, aviso30: false, vientoT: 0, desmayado: false };
+const CASA = { x: -12.4, z: 6.85 };            // puerta de tu cabaña
+const ZONA_CASA = { indice: 'casa', x: CASA.x, z: CASA.z };
+const colorNiebla = new THREE.Color(0x1b2a4e), colorTormenta = new THREE.Color(0x6f7fa3);
+
+function formatoTiempo(s) {
+  s = Math.max(0, Math.ceil(s));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Anillo y cartel en la puerta de la cabaña
+function crearPuertaCasa() {
+  const y = alturaSuelo(CASA.x, CASA.z);
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.6, depthWrite: false }));
+  anillo.rotation.x = -Math.PI / 2;
+  anillo.position.set(CASA.x, y + 0.07, CASA.z);
+  escena.add(anillo);
+  portales.push({ anillo });
+}
+
+function iniciarTormenta() {
+  tormenta.activa = true;
+  tormenta.duracion = DURACION_TORMENTA;
+  guiaTimer = 0;
+  sonar('viento'); sonar('aullido');
+  Radio.mostrar('¡Se acerca una tormenta de nieve! Ocúltate en tu cabaña: sigue la luz dorada.', 6000);
+  $('relojTormenta').classList.add('peligro');
+}
+
+function terminarTormenta(durmiendo) {
+  tormenta.activa = false;
+  tormenta.cuenta = DURACION_CALMA;
+  tormenta.aviso30 = false;
+  guiaTimer = 0;
+  $('relojTormenta').classList.remove('peligro');
+  if (!durmiendo) Radio.mostrar('La tormenta pasó. ¡Ya puedes seguir explorando!', 4000);
+}
+
+function desmayo() {
+  if (tormenta.desmayado) return;
+  tormenta.desmayado = true;
+  if (conduciendo) bajarCamion();
+  destello('rgba(160,200,255,0.75)');
+  sonar('golpe');
+  Radio.mostrar('¡Te congelaste! Un duende te encontró y te llevó a tu cabaña. Caliéntate junto a la chimenea.', 6000);
+  operador.position.set(CASA.x + 0.4, alturaSuelo(CASA.x, CASA.z), CASA.z);
+  tormenta.frio = 30;
+  setTimeout(() => { tormenta.desmayado = false; entrarNivel('casa'); }, 700);
+}
+
+function actualizarTormenta(dt) {
+  const enCasa = !!nivelActual?.esCasa;
+  if (!tormenta.activa) {
+    if (modo === 'jugando') {
+      tormenta.cuenta -= dt;
+      if (tormenta.cuenta <= 30 && !tormenta.aviso30) {
+        tormenta.aviso30 = true;
+        Radio.mostrar('Atención: en 30 segundos llega una tormenta de nieve. Ve pensando en volver a tu cabaña.', 5000);
+      }
+      if (tormenta.cuenta <= 0) iniciarTormenta();
+    }
+  } else if (modo === 'jugando' || enCasa) {
+    tormenta.duracion -= dt;
+    if (tormenta.duracion <= 0) terminarTormenta(false);
+  }
+
+  // La tormenta crece y se calma poco a poco
+  tormenta.fuerza += ((tormenta.activa ? 1 : 0) - tormenta.fuerza) * Math.min(1, dt * 0.35);
+  const f = tormenta.fuerza;
+  escena.fog.density = 0.022 + f * 0.055;
+  escena.fog.color.copy(colorNiebla).lerp(colorTormenta, f);
+  hemiMapa.intensity = 0.9 - f * 0.3;
+  if (f > 0.3 && modo === 'jugando') {
+    tormenta.vientoT -= dt;
+    if (tormenta.vientoT <= 0) { tormenta.vientoT = 2.2; sonar('viento'); }
+  }
+
+  // Calor: baja afuera durante la tormenta (más lento dentro del camión)
+  if (modo === 'jugando' && tormenta.activa && hielo.estado === 'normal') {
+    tormenta.frio -= dt * (conduciendo ? 1.1 : 2.3);
+    if (tormenta.frio <= 0) { tormenta.frio = 0; desmayo(); }
+  } else if (!tormenta.activa && !enCasa) {
+    tormenta.frio = Math.min(100, tormenta.frio + dt * 6);
+  }
+
+  // Interfaz
+  $('textoTormenta').textContent = tormenta.activa ? '¡Tormenta! Ve a tu cabaña' : `Tormenta en ${formatoTiempo(tormenta.cuenta)}`;
+  $('contCalor').classList.toggle('oculto', !(tormenta.activa || tormenta.frio < 99.5));
+  $('barraCalor').style.width = `${tormenta.frio}%`;
+  $('barraCalor').style.background = tormenta.frio > 50 ? '#ffb347' : tormenta.frio > 25 ? '#ff7b00' : '#ff3b3b';
+  if (modo === 'jugando' && hielo.estado === 'normal') {
+    $('frio').style.opacity = String(tormenta.activa ? (1 - tormenta.frio / 100) * 0.85 : 0);
+  }
+}
+
+// Lo que la cabaña puede pedirle al juego
+Object.assign(ctx, {
+  eje: () => joy,
+  estadoTormenta: () => ({ activa: tormenta.activa, duracion: tormenta.duracion, frio: tormenta.frio, cuenta: tormenta.cuenta }),
+  calentar: () => { tormenta.frio = 100; },
+  regalosPueblo: () => `${recogidos} de ${totalRegalos}`,
+  dormir: (alFin) => {
+    const f = $('fundido');
+    f.innerHTML = '<div class="zzz">Zzz...</div>';
+    f.classList.add('activo');
+    try { Sonido.tono(220, 1.2, 'sine', 0.06); } catch (e) { /* sin audio */ }
+    setTimeout(() => {
+      if (tormenta.activa) terminarTormenta(true);
+      else tormenta.cuenta = DURACION_CALMA;
+      tormenta.fuerza = 0;
+      tormenta.frio = 100;
+      Progreso.guardar();
+      f.classList.remove('activo');
+      setTimeout(() => { f.innerHTML = ''; }, 400);
+      sonar('victoria');
+      Radio.mostrar('Dormiste como un tronco. La tormenta ya pasó y recuperaste todo tu calor.', 5000);
+      alFin?.();
+    }, 2200);
+  },
+});
+
 // =================== CICLO PRINCIPAL ===================
 const reloj = new THREE.Clock();
 const medidor = { tiempo: 0, cuadros: 0, revisado: false };
@@ -1803,6 +1932,7 @@ function ciclo() {
   ajustarCalidad(dt);
   const t = reloj.elapsedTime;
   auroraMat.uniforms.t.value = t;
+  if (operador) actualizarTormenta(dt);
   if (nivelActual) {
     nivelActual.actualizar(dt, t);
     composer.render();
@@ -1833,11 +1963,13 @@ function ciclo() {
       ZONAS.forEach((z) => {
         if (Progreso.desbloqueado(z.indice) && Math.hypot(z.x - operador.position.x, z.z - operador.position.z) < (conduciendo ? 4.5 : 2.4)) cerca = z;
       });
+      if (!cerca && Math.hypot(CASA.x - operador.position.x, CASA.z - operador.position.z) < (conduciendo ? 3.6 : 2.0)) cerca = ZONA_CASA;
       if (cerca !== zonaCerca) {
         zonaCerca = cerca;
         if (cerca) {
-          $('zonaNombre').textContent = NIVELES[cerca.indice].nombre;
-          $('zonaInfo').textContent = conduciendo ? 'Enter: bajar del camión y entrar' : textoZona(cerca.indice);
+          const esCasa = cerca.indice === 'casa';
+          $('zonaNombre').textContent = esCasa ? 'Tu cabaña' : NIVELES[cerca.indice].nombre;
+          $('zonaInfo').textContent = conduciendo ? 'Enter: bajar del camión y entrar' : esCasa ? 'Refugio: dormir, calentarte y descansar' : textoZona(cerca.indice);
           sonar('click');
         }
         $('avisoZona').classList.toggle('oculto', !cerca);
