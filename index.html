@@ -44,6 +44,7 @@
         <li><b>Regalos:</b> camina sobre ellos para recogerlos</li>
         <li><b>Lobos:</b> si te ven, corre a la fogata o a la plaza del árbol: ahí no entran</li>
         <li><b>Lago congelado:</b> no te quedes quieto sobre el hielo. Si se rompe, alterna izquierda y derecha muy rápido para salir</li>
+        <li><b>Cámara:</b> tecla V o el botón con el ojo: primera, segunda o tercera persona, o vista alejada para ver más el mapa. La rueda del mouse acerca o aleja</li>
         <li><b>Mapa:</b> arriba a la derecha. La cerca marca el límite; los caminos con obras todavía están en construcción</li>
       </ul>
       <button id="btnCerrarAyuda" class="boton principal">Entendido</button>
@@ -54,8 +55,9 @@
   <div id="hud" class="oculto">
     <div class="contador"><img id="iconoRegalo" alt=""><span id="textoRegalos">0 / 6</span><span class="separador"></span><span id="llavesMapa"></span></div>
     <canvas id="minimapa" width="360" height="360"></canvas>
+    <button id="btnVista" title="Cambiar cámara (tecla V)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span id="nombreVista"></span><span class="tecla-v">V</span></button>
     <div id="alertaLobo" class="alerta oculto">¡Un lobo te persigue! Corre a la fogata o a la plaza</div>
-    <div class="ayuda-teclas">WASD / flechas para moverte · Shift para correr · click para caminar</div>
+    <div class="ayuda-teclas">WASD / flechas para moverte · Shift para correr · V para cambiar la cámara</div>
   </div>
 
   <!-- Aviso para entrar a una zona -->

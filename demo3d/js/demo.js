@@ -829,6 +829,7 @@ const teclas = {};
 addEventListener('keydown', (e) => {
   teclas[e.code] = true;
   if ((e.code === 'Enter' || e.code === 'KeyE') && modo === 'jugando' && zonaCerca) entrarNivel(zonaCerca.indice);
+  if (e.code === 'KeyV' && modo === 'jugando' && !e.repeat) cambiarVista(1);
   if (e.code === 'Escape' && modo === 'nivel' && $('resultado').classList.contains('oculto')) salirNivel();
   if (!e.repeat && hielo.estado === 'hundido') {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') pulsarHielo('L');
@@ -860,13 +861,70 @@ let objetivo = null;
 const rayo = new THREE.Raycaster();
 $('lienzo').addEventListener('pointerdown', (e) => {
   if (modo !== 'jugando') return;
+  if (vista().relativa) { arrastre = { x: e.clientX, id: e.pointerId }; return; }
   rayo.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camara);
   const hit = rayo.intersectObject(suelo)[0];
   if (hit) objetivo = hit.point.clone();
 });
 
 // =================== LÓGICA ===================
+addEventListener('pointermove', (e) => {
+  if (!arrastre || e.pointerId !== arrastre.id || modo !== 'jugando') return;
+  rumbo -= (e.clientX - arrastre.x) * 0.006;
+  arrastre.x = e.clientX;
+});
+['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, (e) => { if (arrastre && e.pointerId === arrastre.id) arrastre = null; }));
+addEventListener('wheel', (e) => {
+  if (modo !== 'jugando') return;
+  zoomVista = limitar(zoomVista * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 1.9);
+}, { passive: true });
 let modo = 'carga';
+
+// ---- Cámaras: primera, segunda, tercera persona y vista alejada ----
+const VISTAS = [
+  { id: 'alejada', nombre: 'Tercera persona alejada', relativa: false },
+  { id: 'primera', nombre: 'Primera persona', relativa: true },
+  { id: 'segunda', nombre: 'Segunda persona', relativa: true },
+  { id: 'tercera', nombre: 'Tercera persona', relativa: true },
+  { id: 'clasica', nombre: 'Vista clásica', relativa: false },
+];
+let vistaIdx = 0;
+let rumbo = 0;          // hacia dónde mira el operador en las vistas que giran con él
+let zoomVista = 1;      // rueda del mouse
+const vista = () => VISTAS[vistaIdx];
+function cambiarVista(paso = 1) {
+  vistaIdx = (vistaIdx + paso + VISTAS.length) % VISTAS.length;
+  rumbo = operador ? operador.rotation.y : 0;
+  objetivo = null;
+  zoomVista = 1;
+  saltarCamara = true; // la cámara salta a la nueva vista en vez de atravesar al personaje
+  const v = vista();
+  $('nombreVista').textContent = v.nombre;
+  $('btnVista').classList.add('cambio');
+  setTimeout(() => $('btnVista').classList.remove('cambio'), 350);
+  // en la vista alejada la sombra cubre más terreno
+  const r = v.id === 'alejada' ? 42 : 26;
+  Object.assign(luna.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+  luna.shadow.camera.updateProjectionMatrix();
+  try { Sonido.efecto('click'); } catch (e) { /* sin audio */ }
+}
+let arrastre = null;
+let saltarCamara = false;
+// Si hay árboles u objetos entre el operador y la cámara, la cámara se acerca
+function distanciaLibre(p, dx, dz, maxima) {
+  let libre = maxima;
+  for (const o of obstaculos) {
+    const ox = o.x - p.x, oz = o.z - p.z;
+    const t = ox * dx + oz * dz;            // qué tan lejos está sobre la línea de la cámara
+    if (t < 0.3 || t > libre + 1) continue;
+    const perp = Math.abs(ox * dz - oz * dx); // qué tan al costado
+    const radio = o.r * 1.9 + 0.35;          // la copa del árbol es más ancha que el tronco
+    if (perp < radio) libre = Math.min(libre, Math.max(1.3, t - radio));
+  }
+  return libre;
+}
+Object.assign(luna.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42 }); // vista inicial: alejada
+luna.shadow.camera.updateProjectionMatrix();
 let pasoTimer = 0, bocinaTimer = 0, atrapando = false, avisoLobo = false;
 const vel = new THREE.Vector3();
 
@@ -901,12 +959,22 @@ function resolverColisiones(p, radio) {
 
 function actualizarOperador(dt) {
   let dx = 0, dz = 0;
-  if (teclas.KeyA || teclas.ArrowLeft) dx -= 1;
-  if (teclas.KeyD || teclas.ArrowRight) dx += 1;
-  if (teclas.KeyW || teclas.ArrowUp) dz -= 1;
-  if (teclas.KeyS || teclas.ArrowDown) dz += 1;
   let correr = teclas.ShiftLeft || teclas.ShiftRight;
-  if (Math.hypot(joy.x, joy.z) > 0.15) { dx = joy.x; dz = joy.z; correr = Math.hypot(joy.x, joy.z) > 0.92; }
+  if (vista().relativa) {
+    let giro = (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) - (teclas.KeyD || teclas.ArrowRight ? 1 : 0);
+    let avance = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0);
+    if (Math.hypot(joy.x, joy.z) > 0.15) { giro = -joy.x; avance = -joy.z; correr = Math.hypot(joy.x, joy.z) > 0.92; }
+    if (vista().id === 'segunda') giro = -giro; // de frente, izquierda y derecha se ven al revés
+    rumbo += giro * 2.4 * dt;
+    dx = Math.sin(rumbo) * avance;
+    dz = Math.cos(rumbo) * avance;
+  } else {
+    if (teclas.KeyA || teclas.ArrowLeft) dx -= 1;
+    if (teclas.KeyD || teclas.ArrowRight) dx += 1;
+    if (teclas.KeyW || teclas.ArrowUp) dz -= 1;
+    if (teclas.KeyS || teclas.ArrowDown) dz += 1;
+    if (Math.hypot(joy.x, joy.z) > 0.15) { dx = joy.x; dz = joy.z; correr = Math.hypot(joy.x, joy.z) > 0.92; }
+  }
   if (dx || dz) objetivo = null;
   else if (objetivo) {
     const ox = objetivo.x - operador.position.x, oz = objetivo.z - operador.position.z, d = Math.hypot(ox, oz);
@@ -924,10 +992,12 @@ function actualizarOperador(dt) {
       const f = Math.min(1, dt * 2.5);
       vel.x += (tx - vel.x) * f; vel.z += (tz - vel.z) * f;
     } else { vel.x = tx; vel.z = tz; }
-    const angulo = Math.atan2(tx, tz);
-    let diff = angulo - operador.rotation.y;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    operador.rotation.y += diff * Math.min(1, dt * 12);
+    if (!vista().relativa) {
+      const angulo = Math.atan2(tx, tz);
+      let diff = angulo - operador.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      operador.rotation.y += diff * Math.min(1, dt * 12);
+    }
   } else {
     vel.multiplyScalar(Math.max(0, 1 - dt * (sobreHielo ? 1.3 : 12)));
   }
@@ -937,6 +1007,7 @@ function actualizarOperador(dt) {
   resolverColisiones(p, 0.35);
   p.y = alturaSuelo(p.x, p.z);
   if (objetivo && p.distanceTo(antes) < 0.002 && largo > 0) objetivo = null;
+  if (vista().relativa) operador.rotation.y = rumbo;
   revisarGrietas(dt, enLago(p.x, p.z));
   if (hielo.estado !== 'normal') return;
 
@@ -1395,7 +1466,7 @@ function crearPortal(z) {
   anillo.rotation.x = -Math.PI / 2; anillo.position.y = 0.07;
   g.add(anillo);
   escena.add(g);
-  const nombre = cartel(NIVELES[z.indice].nombre, z.x, y + (z.taller ? 3.6 : 4.2), z.z, '#ffe3a3');
+  const nombre = z.taller ? null : cartel(NIVELES[z.indice].nombre, z.x, y + 4.2, z.z, '#ffe3a3');
   const p = { g, anillo, nombre };
   portales.push(p);
   return p;
@@ -1429,6 +1500,7 @@ function fundido(medio) {
 
 function crearNivel(indice) {
   indiceNivel = indice;
+  $('radio').classList.remove('visible');
   $('avisoZona').classList.add('oculto');
   zonaCerca = null;
   nivelActual = new CLASES[indice](ctx, indice, (res) => terminoNivel(indice, res));
@@ -1678,9 +1750,36 @@ function ciclo() {
 
     // Cámara
     if (modo === 'jugando') {
-      camObjetivo.copy(operador.position).add(new THREE.Vector3(0, 6.2, 7.6));
-      camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * 4));
-      camara.lookAt(operador.position.x, operador.position.y + 0.8, operador.position.z);
+      const p = operador.position, v = vista().id;
+      const fx = Math.sin(rumbo), fz = Math.cos(rumbo);
+      const mirar = new THREE.Vector3(p.x, p.y + 0.8, p.z);
+      let suave = 4;
+      operador.visible = v !== 'primera';
+      if (v === 'primera') {
+        camObjetivo.set(p.x + fx * 0.2, p.y + 1.02, p.z + fz * 0.2);
+        mirar.set(p.x + fx * 6, p.y + 0.6, p.z + fz * 6);
+        suave = 18;
+      } else if (v === 'segunda') {
+        const dist = distanciaLibre(p, fx, fz, 3.3 * zoomVista);
+        camObjetivo.set(p.x + fx * dist, p.y + 1.5, p.z + fz * dist);
+        mirar.set(p.x, p.y + 0.85, p.z);
+        suave = 6;
+      } else if (v === 'tercera') {
+        const maxima = 4.4 * zoomVista;
+        const dist = distanciaLibre(p, -fx, -fz, maxima);
+        const cerca = 1 - dist / maxima; // 0 = lejos, 1 = muy cerca (hay un árbol detrás)
+        camObjetivo.set(p.x - fx * dist, p.y + 2.3 * zoomVista + cerca * 0.8, p.z - fz * dist);
+        // lejos mira un poco adelante del operador; cerca, mira al operador para no perderlo de vista
+        mirar.set(p.x + fx * 1.5 * (1 - cerca), p.y + 1 - cerca * 0.4, p.z + fz * 1.5 * (1 - cerca));
+        suave = 6;
+      } else if (v === 'alejada') {
+        camObjetivo.set(p.x, p.y + 15 * zoomVista, p.z + 13 * zoomVista);
+      } else {
+        camObjetivo.set(p.x, p.y + 6.2 * zoomVista, p.z + 7.6 * zoomVista);
+      }
+      if (saltarCamara) { camara.position.copy(camObjetivo); saltarCamara = false; }
+      else camara.position.lerp(camObjetivo, 1 - Math.exp(-dt * suave));
+      camara.lookAt(mirar);
       if (sacudida > 0.001) {
         camara.position.x += azar(-1, 1) * sacudida;
         camara.position.y += azar(-1, 1) * sacudida;
@@ -1716,7 +1815,7 @@ async function iniciar() {
   $('resCamionImg').src = iconoObjeto(crearCamion().grupo, { tam: 112, ancho: 224, dir: [1.25, 0.32, 0.12] });
   actualizarLlavesHUD();
   if (Progreso.datos.completo) santaEnLaPlaza();
-  window.__demo = { operador, lobos, camion, hielo, estado: () => ({ modo, recogidos }) }; // para pruebas
+  window.__demo = { operador, lobos, camion, hielo, camara, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');
   $('menu').classList.remove('oculto');
@@ -1732,6 +1831,8 @@ $('btnJugar').addEventListener('click', () => {
   Radio.mostrar('Bienvenido al Polo Norte, operador. Hay 6 regalos perdidos: uno está en medio del lago congelado. ¡Cuidado con los lobos del bosque!', 6500);
 });
 $('btnAyuda').addEventListener('click', () => $('ayuda').classList.remove('oculto'));
+$('btnVista').addEventListener('click', (e) => { e.stopPropagation(); if (modo === 'jugando') cambiarVista(1); });
+$('nombreVista').textContent = VISTAS[0].nombre;
 $('btnCerrarAyuda').addEventListener('click', () => $('ayuda').classList.add('oculto'));
 $('btnSonido').addEventListener('click', (e) => { e.stopPropagation(); try { Sonido.iniciar(); Sonido.alternar(); } catch (err) { /* sin audio */ } });
 try { Sonido.aplicarSilencio(); } catch (e) { /* sin audio */ }
