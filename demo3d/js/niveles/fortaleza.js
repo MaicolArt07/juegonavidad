@@ -2,60 +2,13 @@
 // Al vencerlo suelta la llave de la jaula: recógela y libera a Papá Noel.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { crearSanta, crearGrunon, crearRegalito } from './personajes.js';
 import { Nivel, Interfaz, ambienteNoche, Nieve, crearLlave, crearOperador, cartelTexto, brillo, texturaCanvas, azar, limitar } from './base.js';
 
 const VIDA_JEFE = 14, Z_JUGADOR = 2.6, Z_BALCON = -4.2, Y_BALCON = 4.2, GRAV = 9;
 
-// Villano original: abrigo morado, sombrero torcido, ojos amarillos
-export function crearGrunon() {
-  const g = new THREE.Group();
-  const abrigo = new THREE.MeshStandardMaterial({ color: 0x5a189a, roughness: 0.7 });
-  const piel = new THREE.MeshStandardMaterial({ color: 0x8e9aaf, roughness: 0.8 });
-  const negro = new THREE.MeshStandardMaterial({ color: 0x1b1b2f, roughness: 0.6 });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.42, 0.62, 1.3, 16), abrigo, 0, 0.75, 0);
-  add(new THREE.TorusGeometry(0.6, 0.07, 8, 24), negro, 0, 0.12, 0, Math.PI / 2);
-  add(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.6 }), 0, 1.0, 0.44);
-  add(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.6 }), 0, 0.75, 0.5);
-  add(new THREE.SphereGeometry(0.42, 18, 14), piel, 0, 1.72, 0).scale.set(1, 1.08, 0.95);
-  const ojo = new THREE.MeshBasicMaterial({ color: 0xffd23f });
-  add(new THREE.SphereGeometry(0.075, 10, 8), ojo, -0.15, 1.8, 0.36);
-  add(new THREE.SphereGeometry(0.075, 10, 8), ojo, 0.15, 1.8, 0.36);
-  add(new THREE.BoxGeometry(0.22, 0.05, 0.05), negro, -0.15, 1.92, 0.37, 0, 0, -0.4);
-  add(new THREE.BoxGeometry(0.22, 0.05, 0.05), negro, 0.15, 1.92, 0.37, 0, 0, 0.4);
-  add(new THREE.TorusGeometry(0.12, 0.025, 6, 12, Math.PI), negro, 0, 1.56, 0.38, 0, 0, 0);
-  add(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 20), negro, 0, 2.08, 0);
-  const sombrero = add(new THREE.ConeGeometry(0.34, 0.95, 14), negro, 0.08, 2.52, 0, 0, 0, -0.3);
-  sombrero.scale.set(1, 1, 1);
-  add(new THREE.TorusGeometry(0.32, 0.05, 8, 20), new THREE.MeshStandardMaterial({ color: 0x9d4edd }), 0, 2.13, 0, Math.PI / 2);
-  const brazoI = add(new THREE.CapsuleGeometry(0.11, 0.6, 4, 8), abrigo, -0.6, 1.05, 0, 0, 0, 0.5);
-  const brazoD = add(new THREE.CapsuleGeometry(0.11, 0.6, 4, 8), abrigo, 0.6, 1.05, 0, 0, 0, -0.5);
-  g.userData.brazoD = brazoD; g.userData.brazoI = brazoI;
-  return g;
-}
-
-// Papá Noel
-export function crearSanta() {
-  const g = new THREE.Group();
-  const rojo = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.6 });
-  const blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-  const piel = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
-  const negro = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
-  add(new THREE.SphereGeometry(0.55, 18, 14), rojo, 0, 0.75, 0).scale.set(1, 1.1, 0.9);
-  add(new THREE.TorusGeometry(0.5, 0.07, 8, 24), negro, 0, 0.7, 0, Math.PI / 2);
-  add(new RoundedBoxGeometry(0.2, 0.16, 0.05, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.7, roughness: 0.3 }), 0, 0.7, 0.5);
-  add(new THREE.SphereGeometry(0.3, 16, 12), piel, 0, 1.45, 0);
-  add(new THREE.SphereGeometry(0.33, 16, 12, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), blanco, 0, 1.42, 0.06);
-  add(new THREE.SphereGeometry(0.05, 8, 6), negro, -0.1, 1.52, 0.27);
-  add(new THREE.SphereGeometry(0.05, 8, 6), negro, 0.1, 1.52, 0.27);
-  add(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0xe8998d }), 0, 1.45, 0.3);
-  add(new THREE.TorusGeometry(0.29, 0.07, 8, 20), blanco, 0, 1.66, 0, Math.PI / 2);
-  add(new THREE.ConeGeometry(0.28, 0.55, 16), rojo, 0.05, 1.95, -0.03, -0.2, 0, -0.3);
-  add(new THREE.SphereGeometry(0.08, 10, 8), blanco, 0.2, 2.18, -0.1);
-  [-0.22, 0.22].forEach((x) => add(new THREE.CylinderGeometry(0.11, 0.12, 0.3, 10), negro, x, 0.15, 0));
-  return g;
-}
+// Los personajes viven en personajes.js (también se usan en la historia del pueblo)
+export { crearSanta, crearGrunon };
 
 export class NivelFortaleza extends Nivel {
   constructor(ctx, indice, alTerminar) {
@@ -92,7 +45,7 @@ export class NivelFortaleza extends Nivel {
     Interfaz.mostrar({ vidas: 3, llave: true, jefe: true });
     Interfaz.jefe(1);
     this.presentar('Fortaleza del Gruñón', [
-      '¡Por fin encontraste al Gruñón y a Papá Noel!',
+      '¡Por fin encontraste al Gruñón y a Papá Noel! Dicen que el Gruñón odia la Navidad desde que, de niño, nunca le llegó su regalo.',
       '<b>Flechas o A / D</b> para moverte · <b>Espacio o click</b> para lanzar bolas de nieve. En el teléfono: joystick y botón de lanzar.',
       'Esquiva el carbón que te tira desde el balcón.',
       'Cuando lo venzas soltará la <b>llave de la jaula</b>: recógela y libera a Papá Noel.',
@@ -267,9 +220,10 @@ export class NivelFortaleza extends Nivel {
     this.estado = 'llave';
     this.ctx.sonar('victoria');
     this.carbones.forEach((c) => this.escena.remove(c.m)); this.carbones = [];
-    this.decir('¡Volveré la próxima Navidad!', 2.6);
+    this.decir('Nadie me trajo nunca un regalo...', 3.2);
+    setTimeout(() => document.getElementById('contJefe')?.classList.add('oculto'), 1200);
+    this.jefe.userData.brazoD.rotation.z = 0.5;
     this.chispas.lanzar(this.jefe.position.clone().setY(Y_BALCON + 1.5), 0xc77dff, 50, 2.6);
-    this.huida = 0;
     this.llave = crearLlave();
     this.llave.scale.setScalar(1.8);
     this.llave.position.set(this.jefe.position.x, Y_BALCON + 1.2, Z_BALCON + 1);
@@ -288,20 +242,51 @@ export class NivelFortaleza extends Nivel {
     if (this.llave) { this.escena.remove(this.llave); this.llave = null; }
     this.op.animar('emote-yes', 0.2, true);
     setTimeout(() => {
-      const globo = cartelTexto('¡JO, JO, JO! ¡Gracias, operador!', { color: '#9d0208', fondo: '#ffffff', ancho: 4.8, tam: 52 });
-      globo.position.set(this.santa.position.x - 1, 3.4, this.santa.position.z);
-      this.escena.add(globo);
+      this.decirSanta('¡JO, JO, JO! ¡Gracias, operador!');
       this.ctx.sonar('victoria');
     }, 600);
     this.vidasFinal = this.vidas;
     setTimeout(() => {
+      this.decirSanta('Tu carta se perdió hace años... ¡Este regalo es para ti!');
+      this.santa.rotation.y = -0.9;
+      this.regalo = crearRegalito(0x2a9d8f);
+      this.regalo.position.set(this.santa.position.x - 0.6, 1.2, this.santa.position.z);
+      this.escena.add(this.regalo);
+      this.vueloRegalo = 0;
+      this.ctx.sonar('lanzar');
+    }, 3000);
+    setTimeout(() => {
       this.terminado = true;
-      this.alTerminar({ gano: true, estrellas: this.vidasFinal, mensaje: '¡Liberaste a Papá Noel!', llave: true, final: true });
-    }, 3200);
+      this.alTerminar({ gano: true, estrellas: this.vidasFinal, mensaje: '¡Liberaste a Papá Noel, y el Gruñón por fin recibió su regalo!', llave: true, final: true });
+    }, 9500);
+  }
+
+  decirSanta(texto) {
+    if (this.globoSanta) this.escena.remove(this.globoSanta);
+    this.globoSanta = cartelTexto(texto, { color: '#9d0208', fondo: '#ffffff', ancho: 5.2, tam: 46 });
+    this.globoSanta.position.set(this.santa.position.x - 1.2, 3.6, this.santa.position.z);
+    this.escena.add(this.globoSanta);
   }
 
   actualizar(dt, t) {
     this.op.mezclador.update(dt);
+    // el regalo vuela de Papá Noel al Gruñón
+    if (this.regalo && this.vueloRegalo < 1) {
+      this.vueloRegalo = Math.min(1, this.vueloRegalo + dt * 0.55);
+      const k = this.vueloRegalo, j = this.jefe.position;
+      const x0 = this.santa.position.x - 0.6, z0 = this.santa.position.z;
+      this.regalo.position.set(x0 + (j.x + 0.5 - x0) * k, 1.2 + (j.y + 0.9 - 1.2) * k + Math.sin(k * Math.PI) * 3.5, z0 + (j.z + 0.6 - z0) * k);
+      this.regalo.rotation.y += dt * 4;
+      if (this.vueloRegalo >= 1) {
+        this.feliz = true;
+        this.jefe.userData.sonreir(true);
+        this.jefe.userData.cara.rotation.x = 0;
+        this.jefe.userData.brazoD.rotation.z = 1.2; this.jefe.userData.brazoI.rotation.z = -1.2;
+        this.chispas.lanzar(this.regalo.position.clone(), 0xffd23f, 40, 2.2);
+        this.ctx.sonar('regalo');
+        this.decir('¿Para... mí? ¡Gracias! ¡Feliz Navidad!', 4);
+      }
+    }
     this.chispas.actualizar(dt);
     this.nieve.actualizar(dt, new THREE.Vector3(0, 0, 0));
     this.actualizarInvulnerable(dt, this.op.modelo);
@@ -317,7 +302,7 @@ export class NivelFortaleza extends Nivel {
     // el Gruñón se pone blanco al recibir un golpe
     if (this.flash > 0) { this.flash -= dt; this.cuerpoJefe.forEach((m) => { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.6; }); }
     else this.cuerpoJefe.forEach((m) => { m.emissive.setHex(0x000000); });
-    if (this.brazo > 0) { this.brazo -= dt; this.jefe.userData.brazoD.rotation.z = -0.5 - Math.sin(this.brazo * 10) * 1.2; }
+    if (this.brazo > 0) { this.brazo -= dt; this.jefe.userData.brazoD.rotation.z = 0.5 + Math.sin(this.brazo * 10) * 1.8; }
 
     // cajón de la jaula que se levanta
     if (this.abrir !== undefined && this.abrir < 1) {
@@ -363,9 +348,10 @@ export class NivelFortaleza extends Nivel {
       this.jefe.position.y = Y_BALCON + Math.abs(Math.sin(t * 8)) * 0.05;
       this.proxAtaque -= dt;
       if (this.proxAtaque <= 0) { this.atacar(); this.proxAtaque = this.fase === 1 ? 1.15 : 0.8; }
-    } else if (this.huida !== undefined) {
-      this.huida += dt;
-      if (this.huida > 0.4) { this.jefe.position.x += dt * 9; this.jefe.rotation.y = Math.PI / 2; }
+    } else {
+      // vencido: cabizbajo en el balcón, hasta que llega su regalo
+      this.jefe.rotation.y += (0 - this.jefe.rotation.y) * Math.min(1, dt * 3);
+      this.jefe.userData.cara.rotation.x = this.feliz ? Math.sin(t * 6) * 0.08 : 0.35;
     }
 
     // carbones

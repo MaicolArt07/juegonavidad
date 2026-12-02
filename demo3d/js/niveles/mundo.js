@@ -57,7 +57,7 @@ const CAPITULOS = [
     'El candado del Taller de Juguetes se abrió. Los duendes piden ayuda: el Gruñón pasó por ahí y desordenó todos los regalos.',
   ] },
   { id: 'taller', listo: () => Progreso.tieneLlave('taller'), desde: 'n0', hacia: 'n1', textos: [
-    'El Taller vuelve a brillar. Entre los juguetes había una nota del Gruñón: «Nunca cruzarás mi Bosque Helado».',
+    'El Taller vuelve a brillar. Entre los juguetes apareció una carta muy vieja que nunca se entregó... firmada por un niño duende: el Gruñón.',
     'Ponte los patines, operador. El camino al bosque ya está abierto.',
   ] },
   { id: 'bosque', listo: () => Progreso.tieneLlave('bosque'), desde: 'n1', hacia: 'n2', textos: [

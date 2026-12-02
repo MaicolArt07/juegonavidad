@@ -43,13 +43,30 @@ export function cartelTexto(texto, { color = '#ffffff', fondo = null, ancho = 3,
       c.fillStyle = fondo;
       const r = 40; c.beginPath(); c.moveTo(r, 10); c.arcTo(w - 10, 10, w - 10, h - 10, r); c.arcTo(w - 10, h - 10, 10, h - 10, r); c.arcTo(10, h - 10, 10, 10, r); c.arcTo(10, 10, w - 10, 10, r); c.fill();
     }
-    c.font = `800 ${tam}px Montserrat, sans-serif`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     if (!fondo) { c.shadowColor = 'rgba(0,0,0,0.85)'; c.shadowBlur = 16; }
     c.fillStyle = color;
-    c.fillText(texto, w / 2, h / 2 + 4);
+    // si no cabe en una línea, achica la letra y si hace falta lo parte en dos
+    const util = w - 90;
+    let t2 = tam;
+    c.font = `800 ${t2}px Montserrat, sans-serif`;
+    while (c.measureText(texto).width > util && t2 > tam * 0.75) { t2 -= 2; c.font = `800 ${t2}px Montserrat, sans-serif`; }
+    if (c.measureText(texto).width <= util) { c.fillText(texto, w / 2, h / 2 + 4); return; }
+    const palabras = texto.split(' ');
+    let mejor = 1, dif = Infinity;
+    for (let i = 1; i < palabras.length; i++) {
+      const d = Math.abs(c.measureText(palabras.slice(0, i).join(' ')).width - c.measureText(palabras.slice(i).join(' ')).width);
+      if (d < dif) { dif = d; mejor = i; }
+    }
+    const lineas = [palabras.slice(0, mejor).join(' '), palabras.slice(mejor).join(' ')];
+    t2 = Math.min(tam, 76);
+    c.font = `800 ${t2}px Montserrat, sans-serif`;
+    while (Math.max(...lineas.map((l) => c.measureText(l).width)) > util && t2 > 24) { t2 -= 2; c.font = `800 ${t2}px Montserrat, sans-serif`; }
+    c.fillText(lineas[0], w / 2, h / 2 - t2 * 0.55 + 4);
+    c.fillText(lineas[1], w / 2, h / 2 + t2 * 0.55 + 4);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  if (fondo) s.material.color.setScalar(0.8);   // que el globo blanco no deslumbre
   s.scale.set(ancho, ancho * 0.1875, 1);
   return s;
 }

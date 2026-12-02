@@ -10,7 +10,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { NivelTaller } from './niveles/taller.js';
 import { NivelBosque } from './niveles/bosque.js';
 import { NivelArbol } from './niveles/arbol.js';
-import { NivelFortaleza, crearSanta, crearGrunon } from './niveles/fortaleza.js';
+import { NivelFortaleza } from './niveles/fortaleza.js';
+import { crearSanta, crearGrunon, crearRegalito } from './niveles/personajes.js';
 import { Cine } from './cine.js';
 import { CasaInterior } from './niveles/casa.js';
 import { MapaMundo } from './niveles/mundo.js';
@@ -1850,6 +1851,16 @@ function santaEnLaPlaza() {
   escena.add(santaMapa);
   obstaculos.push({ x: 2.4, z: 3.4, r: 0.6 });
   cartel('Papá Noel', 2.4, 3.2, 3.4, '#ffffff');
+  const amigo = crearGrunon();
+  amigo.userData.sonreir(true);
+  amigo.position.set(4.3, alturaSuelo(4.3, 2.2), 2.2);
+  amigo.rotation.y = 0.2;
+  const suRegalo = crearRegalito(0x2a9d8f);
+  suRegalo.position.set(0.45, 1.0, 0.45);
+  amigo.add(suRegalo);
+  escena.add(amigo);
+  obstaculos.push({ x: 4.3, z: 2.2, r: 0.6 });
+  cartel('El Gruñón', 4.3, 3.4, 2.2, '#c9f2a5');
 }
 function mostrarFinal() {
   santaEnLaPlaza();
@@ -2457,8 +2468,8 @@ function iniciarIntro(alTerminar) {
       },
     },
     { // 2. Llega el Gruñón y se lo lleva
-      texto: 'Pero el Gruñón, que odia la Navidad, salió de la oscuridad... ¡y se llevó a Papá Noel a su fortaleza helada!',
-      duracion: 8,
+      texto: 'Pero el Gruñón, un viejo duende al que de niño nunca le llegó su regalo, salió de la oscuridad... ¡y se llevó a Papá Noel a su fortaleza helada!',
+      duracion: 9,
       inicio: () => {
         musica('fortaleza');
         grunon.visible = true;
