@@ -227,7 +227,6 @@ const curva = (pts, cerrada = false) => new THREE.CatmullRomCurve3(pts.map(([x, 
 
 const CAMINOS = [
   curva([[-12, 8.5], [-9, 6.5], [-6, 4.8], [-4.4, 2.6]]),
-  curva([[4.2, -1.8], [5.4, -4.4], [6.1, -7.4]]),
   curva([[2.6, 4.4], [6, 9], [10, 14], [14, 20], [17, 28]]),
 ];
 const CARRETERA = curva([[0, -17], [13, -16], [19, -4], [18, 10], [9, 18], [-4, 19], [-17, 17], [-21, 4], [-20, -12], [-10, -18]], true);
@@ -720,8 +719,6 @@ function construirMundo() {
   // Cabañas
   cabana(-15, 6, { fondo: 2, escala: 1.7, rot: Math.PI / 2 });
   cartel('Tu cabaña', -15, 4.4, 6, '#ffffff');
-  cabana(10, -8, { fondo: 3, escala: 1.9, rot: -Math.PI / 2, corona: true });
-  cartel('Taller de Juguetes', 10, 5.2, -8);
   cabana(-18, -1, { fondo: 2, escala: 1.5, rot: Math.PI / 2 });
 
   // Faroles a lo largo de los caminos
@@ -743,7 +740,7 @@ function construirMundo() {
     for (let u = 0; u <= 1; u += 0.01) { const p = s.curva.getPointAt(u); const d = Math.hypot(p.x - bx, p.z - bz); if (d < dm) { dm = d; mejorU = u; } }
     const t = s.curva.getTangentAt(mejorU);
     s.angulo = Math.atan2(t.x, t.z);
-    if (s.obras) crearBarrera(bx, bz, s.angulo);
+    crearBarrera(bx, bz, s.angulo);
   });
   prepararZonas();
 
@@ -1598,9 +1595,6 @@ const desapareciendo = [];
 let zonaCerca = null;
 
 function prepararZonas() {
-  ZONAS.push({ indice: 0, x: 6.0, z: -8.95, angulo: Math.PI / 2, taller: true });
-  SALIDAS.forEach((s) => { if (s.nivel !== undefined) ZONAS.push({ indice: s.nivel, x: s.barrera[0], z: s.barrera[1], angulo: s.angulo }); });
-  ZONAS.forEach((z) => actualizarZona(z, false));
   crearPuertaCasa();
 }
 
@@ -1898,7 +1892,9 @@ function iniciarTormenta() {
   tormenta.duracion = DURACION_TORMENTA;
   guiaTimer = 0;
   sonar('viento'); sonar('aullido');
-  Radio.mostrar('¡Se acerca una tormenta de nieve! Ocúltate en tu cabaña: sigue la luz dorada.', 6000);
+  Radio.mostrar(mision.activa && !mision.tieneLlave
+    ? '¡Llegó la tormenta! Corre a tu cabaña y duerme hasta que pase: sigue la luz dorada.'
+    : '¡Se acerca una tormenta de nieve! Ocúltate en tu cabaña: sigue la luz dorada.', 6000);
   $('relojTormenta').classList.add('peligro');
 }
 
@@ -2056,7 +2052,7 @@ function ciclo() {
       ZONAS.forEach((z) => {
         if (Progreso.desbloqueado(z.indice) && Math.hypot(z.x - operador.position.x, z.z - operador.position.z) < (conduciendo ? 4.5 : 2.4)) cerca = z;
       });
-      if (!cerca && Math.hypot(CASA.x - operador.position.x, CASA.z - operador.position.z) < (conduciendo ? 3.6 : 2.0)) cerca = ZONA_CASA;
+      if (!cerca && !mision.activa && Math.hypot(CASA.x - operador.position.x, CASA.z - operador.position.z) < (conduciendo ? 3.6 : 2.0)) cerca = ZONA_CASA;
       if (cerca !== zonaCerca) {
         zonaCerca = cerca;
         if (cerca) {
@@ -2354,10 +2350,32 @@ function actualizarMision(dt, t) {
   const p = operador.position;
   if (!mision.tieneLlave && hielo.estado === 'normal' && Math.hypot(k.position.x - p.x, k.position.z - p.z) < 1.4) tomarLlavePueblo();
   const desde = conduciendo ? camion.grupo.position : p;
-  if (mision.tieneLlave && Math.hypot(CASA.x - desde.x, CASA.z - desde.z) < (conduciendo ? 3.6 : 2.0)) {
+  const enPuerta = Math.hypot(CASA.x - desde.x, CASA.z - desde.z) < (conduciendo ? 3.6 : 2.0);
+  if (enPuerta && mision.tieneLlave) {
     if (conduciendo) bajarCamion();
     ganarMision();
+  } else if (enPuerta && tormenta.activa) {
+    if (conduciendo) bajarCamion();
+    dormirEnMision();
   }
+}
+
+// Sin la llave y con tormenta: entras a tu cabaña, duermes y al despertar ya pasó todo
+const CALMA_TRAS_DORMIR = 100;
+function dormirEnMision() {
+  modo = 'transicion';
+  objetivo = null; vel.set(0, 0, 0);
+  sonar('puerta');
+  operador.visible = false;
+  ctx.dormir(() => {
+    tormenta.cuenta = CALMA_TRAS_DORMIR;
+    lobos.forEach((l) => { l.grupo.position.set(l.casa.x, alturaSuelo(l.casa.x, l.casa.z), l.casa.z); l.estado = 'pasear'; l.timer = 0; });
+    operador.position.set(CASA.x + 1.2, alturaSuelo(CASA.x + 1.2, CASA.z + 1.4), CASA.z + 1.4);
+    operador.visible = vista().id !== 'primera';
+    guiaTimer = 0;
+    modo = 'jugando';
+    setTimeout(() => { if (mision.activa) Radio.mostrar(`Despertaste descansado y la tormenta ya pasó. Sigue buscando la llave: la próxima tormenta llega en ${formatoTiempo(CALMA_TRAS_DORMIR)}.`, 6000); }, 5200);
+  });
 }
 
 function ganarMision() {
