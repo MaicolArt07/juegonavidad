@@ -2422,7 +2422,9 @@ function iniciarIntro(alTerminar) {
   const trineo = new THREE.Vector3(-3.5, alturaSuelo(-3.5, -6.5) + 1, -6.5);
   const p = new THREE.Vector3();
   const mirarA = (x, y, z) => camara.lookAt(x, y, z);
-  const quitar = () => { escena.remove(santa, grunon, humo); };
+  const camionVisible = camion ? camion.grupo.visible : false;
+  if (camion) camion.grupo.visible = false;
+  const quitar = () => { escena.remove(santa, grunon, humo); if (camion) camion.grupo.visible = camionVisible; };
 
   Cine.reproducir([
     { // 1. Nochebuena: Papá Noel junto a su trineo
@@ -2453,7 +2455,7 @@ function iniciarIntro(alTerminar) {
         humo.material.opacity = Math.max(0, humo.material.opacity - dt * 0.8);
         const a = Cine.facil(Math.min(1, k / 0.38));            // camina hasta Papá Noel
         const b = Cine.facil(limitar((k - 0.45) / 0.55, 0, 1)); // se lo lleva volando
-        const gx = -8.5 + (SANTA_CINE.x - 1.0 + 8.5) * a, gz = -2.5 + (SANTA_CINE.z + 2.5) * a;
+        const gx = -8.5 + (SANTA_CINE.x - 0.4 + 8.5) * a, gz = -2.5 + (SANTA_CINE.z + 1.5 + 2.5) * a;
         p.set(gx + (ESCAPE_CINE.x - gx) * b, 0, gz + (ESCAPE_CINE.z - gz) * b);
         const alto = Math.sin(b * Math.PI) * 6 + b * 3;
         grunon.position.set(p.x, alturaSuelo(p.x, p.z) + alto, p.z);
@@ -2464,7 +2466,7 @@ function iniciarIntro(alTerminar) {
           if (!humo.userData.sono) { humo.userData.sono = true; sonar('risa'); destello('rgba(120,40,180,0.35)'); }
         }
         const foco = b > 0 ? grunon.position : santa.position;
-        camara.position.set(1.5 - b * 6, 3.2 + b * 4, 2.5 + b * 4);
+        camara.position.set(4 - b, 2.6 + b * 5, -7.2);
         mirarA(foco.x, foco.y + 1, foco.z);
       },
     },
@@ -2490,7 +2492,8 @@ function iniciarIntro(alTerminar) {
       actualizar: (dt, k) => {
         const e = Cine.facil(k);
         const o = operador.position;
-        camara.position.set(o.x + 2.2 + (1 - e) * 6, o.y + 1.6 + (1 - e) * 5, o.z + 3.6 + (1 - e) * 8);
+        const cx = o.x + 4.2 + (1 - e) * 5, cz = o.z + 1.2 + (1 - e) * 2;
+        camara.position.set(cx, Math.max(o.y + 1.7 + (1 - e) * 5, alturaSuelo(cx, cz) + 1.2), cz);
         mirarA(o.x, o.y + 1.1, o.z);
       },
     },
