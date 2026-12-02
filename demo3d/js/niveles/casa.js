@@ -131,6 +131,8 @@ export class CasaInterior extends Nivel {
     e.add(lampara);
     const farol = clonarModelo(this.ctx, 'farolColgante', 1.3);
     farol.position.set(1.5, 3.0, 0.5); e.add(farol);
+    const cadena = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x2b2d42, metalness: 0.6 }));
+    cadena.position.set(1.5, 5.0, 0.5); e.add(cadena); // cuelga del techo
 
     // Cama
     const cama = new THREE.Group();

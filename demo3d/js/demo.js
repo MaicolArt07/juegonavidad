@@ -2109,7 +2109,7 @@ async function iniciar() {
   $('resCamionImg').src = iconoObjeto(crearCamion().grupo, { tam: 112, ancho: 224, dir: [1.25, 0.32, 0.12] });
   actualizarLlavesHUD();
   if (Progreso.datos.completo) santaEnLaPlaza();
-  window.__demo = { operador, lobos, camion, hielo, camara, estado: () => ({ modo, recogidos }) }; // para pruebas
+  window.__demo = { operador, lobos, camion, hielo, camara, tormenta, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');
   $('menu').classList.remove('oculto');
