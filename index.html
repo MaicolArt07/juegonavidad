@@ -28,6 +28,7 @@
       <p class="descripcion">El Gruñón secuestró a Papá Noel. Como operador del taller, recorre el Polo Norte, encuentra los regalos perdidos y esquiva a los lobos del bosque.</p>
       <button id="btnJugar" class="boton principal">Comenzar</button>
       <button id="btnNiveles" class="boton">Niveles</button>
+      <button id="btnHistoria" class="boton">Ver la historia</button>
       <button id="btnAyuda" class="boton">Cómo jugar</button>
       <div class="nota-demo">Mundo 3D · los niveles se están construyendo</div>
     </div>
@@ -160,6 +161,15 @@
   </div>
 
   <div id="fundido"></div>
+
+  <!-- Cinemáticas -->
+  <div id="cine" class="oculto">
+    <div class="cine-barra cine-arriba"><button id="btnSaltarCine">Saltar <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 5l8 7-8 7zM13 5l8 7-8 7z" fill="currentColor"/></svg></button></div>
+    <div class="cine-barra cine-abajo">
+      <div id="cineTexto"></div>
+      <div id="cineSigue"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    </div>
+  </div>
 
   <!-- Hielo roto: alternar izquierda y derecha para salir -->
   <div id="panelHielo" class="oculto">

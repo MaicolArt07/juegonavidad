@@ -10,7 +10,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { NivelTaller } from './niveles/taller.js';
 import { NivelBosque } from './niveles/bosque.js';
 import { NivelArbol } from './niveles/arbol.js';
-import { NivelFortaleza, crearSanta } from './niveles/fortaleza.js';
+import { NivelFortaleza, crearSanta, crearGrunon } from './niveles/fortaleza.js';
+import { Cine } from './cine.js';
 import { CasaInterior } from './niveles/casa.js';
 import { MapaMundo } from './niveles/mundo.js';
 import { crearLlave } from './niveles/base.js';
@@ -2126,7 +2127,9 @@ function ciclo() {
     carteles.forEach((c) => { c.material.opacity = limitar((camara.position.distanceTo(c.position) - 5) / 5, 0, 1); });
 
     // Cámara
-    if (modo === 'jugando') {
+    if (modo === 'cine') {
+      Cine.actualizar(dt);
+    } else if (modo === 'jugando') {
       if (conduciendo) {
         const cp = camion.grupo.position, r = camion.grupo.rotation.y, cx = Math.sin(r), cz = Math.cos(r);
         const dist = Math.max(4, distanciaLibre(cp, -cx, -cz, 9 * zoomVista));
@@ -2217,9 +2220,16 @@ function comenzar(nivel) {
   const directo = typeof nivel === 'number';
   if (directo) Progreso.datos.nodoMundo = `n${nivel}`;
   modo = 'transicion';
+  if (!directo && (!Progreso.datos.introVista || verHistoria)) {
+    verHistoria = false;
+    fundido(() => iniciarIntro(() => { modo = 'transicion'; fundido(() => crearNivel('mundo')); }));
+    return;
+  }
   fundido(() => crearNivel(directo ? nivel : 'mundo'));
 }
+let verHistoria = false;
 $('btnJugar').addEventListener('click', () => comenzar());
+$('btnHistoria').addEventListener('click', () => { verHistoria = true; comenzar(); });
 $('btnNiveles').addEventListener('click', () => {
   $('listaNiveles').innerHTML = NIVELES.map((n, i) => {
     const e = Progreso.estrellas(n.id);
@@ -2387,4 +2397,107 @@ function mostrarResultadoPueblo(res) {
   img.replaceWith(img.cloneNode());
   if (res.gano) { sonar('bocina'); setTimeout(() => sonar('paquete'), 1400); }
   $('resultado').classList.remove('oculto');
+}
+
+// =================== CINEMÁTICA DE INICIO ===================
+// Se cuenta la historia dentro del mismo pueblo, con cámara de cine.
+const SANTA_CINE = { x: -2.0, z: -5.0 };
+const ESCAPE_CINE = { x: -34, z: 6 };        // camino a la fortaleza (oeste)
+function iniciarIntro(alTerminar) {
+  modo = 'cine';
+  $('hud').classList.add('oculto');
+  $('radio').classList.remove('visible');
+  operador.visible = false;
+  const santa = crearSanta();
+  santa.scale.setScalar(1.15);
+  santa.position.set(SANTA_CINE.x, alturaSuelo(SANTA_CINE.x, SANTA_CINE.z), SANTA_CINE.z);
+  santa.rotation.y = 0.5;
+  const grunon = crearGrunon();
+  grunon.scale.setScalar(1.1);
+  grunon.visible = false;
+  escena.add(santa, grunon);
+  const humo = brillo(0x9d4edd, 3.5);
+  humo.material.opacity = 0;
+  escena.add(humo);
+  const trineo = new THREE.Vector3(-3.5, alturaSuelo(-3.5, -6.5) + 1, -6.5);
+  const p = new THREE.Vector3();
+  const mirarA = (x, y, z) => camara.lookAt(x, y, z);
+  const quitar = () => { escena.remove(santa, grunon, humo); };
+
+  Cine.reproducir([
+    { // 1. Nochebuena: Papá Noel junto a su trineo
+      texto: 'Es Nochebuena en el Polo Norte. Los regalos están listos y Papá Noel prepara su trineo para el gran viaje.',
+      inicio: () => musica('mapa'),
+      actualizar: (dt, k, t) => {
+        const a = 0.9 + k * 0.9;
+        camara.position.set(trineo.x + Math.sin(a) * 7.5, trineo.y + 2.6 - k * 0.6, trineo.z + Math.cos(a) * 7.5);
+        mirarA(trineo.x + 1, trineo.y, trineo.z + 0.8);
+        santa.position.y = alturaSuelo(SANTA_CINE.x, SANTA_CINE.z) + Math.abs(Math.sin(t * 3)) * 0.06;
+        santa.rotation.y = 0.5 + Math.sin(t * 0.8) * 0.4;
+      },
+    },
+    { // 2. Llega el Gruñón y se lo lleva
+      texto: 'Pero el Gruñón, que odia la Navidad, salió de la oscuridad... ¡y se llevó a Papá Noel a su fortaleza helada!',
+      duracion: 8,
+      inicio: () => {
+        musica('fortaleza');
+        grunon.visible = true;
+        grunon.position.set(-8.5, alturaSuelo(-8.5, -2.5), -2.5);
+        humo.position.set(-8.5, grunon.position.y + 1.2, -2.5);
+        humo.material.opacity = 1;
+        estallido(new THREE.Vector3(-8.5, grunon.position.y + 1.2, -2.5), 0x9d4edd);
+        destello('rgba(120,40,180,0.45)');
+        sonar('jefe'); setTimeout(() => sonar('risa'), 600);
+      },
+      actualizar: (dt, k, t) => {
+        humo.material.opacity = Math.max(0, humo.material.opacity - dt * 0.8);
+        const a = Cine.facil(Math.min(1, k / 0.38));            // camina hasta Papá Noel
+        const b = Cine.facil(limitar((k - 0.45) / 0.55, 0, 1)); // se lo lleva volando
+        const gx = -8.5 + (SANTA_CINE.x - 1.0 + 8.5) * a, gz = -2.5 + (SANTA_CINE.z + 2.5) * a;
+        p.set(gx + (ESCAPE_CINE.x - gx) * b, 0, gz + (ESCAPE_CINE.z - gz) * b);
+        const alto = Math.sin(b * Math.PI) * 6 + b * 3;
+        grunon.position.set(p.x, alturaSuelo(p.x, p.z) + alto, p.z);
+        grunon.rotation.y = b > 0 ? Math.atan2(ESCAPE_CINE.x - gx, ESCAPE_CINE.z - gz) : Math.atan2(SANTA_CINE.x - gx, SANTA_CINE.z - gz);
+        if (b > 0) {
+          santa.position.set(p.x + 0.8, grunon.position.y + 0.3, p.z);
+          santa.rotation.z = Math.sin(t * 9) * 0.25;
+          if (!humo.userData.sono) { humo.userData.sono = true; sonar('risa'); destello('rgba(120,40,180,0.35)'); }
+        }
+        const foco = b > 0 ? grunon.position : santa.position;
+        camara.position.set(1.5 - b * 6, 3.2 + b * 4, 2.5 + b * 4);
+        mirarA(foco.x, foco.y + 1, foco.z);
+      },
+    },
+    { // 3. Candados en los caminos
+      texto: 'Para que nadie lo siga, cerró los caminos con candados mágicos y escondió las llaves por todo el Polo Norte.',
+      inicio: () => { santa.visible = false; grunon.visible = false; musica('mapa'); },
+      actualizar: (dt, k) => {
+        const a = -0.6 + k * 1.6;
+        camara.position.set(Math.sin(a) * 30, 20 - k * 4, Math.cos(a) * 30);
+        mirarA(0, 0, 0);
+      },
+    },
+    { // 4. Entra el operador
+      texto: 'Tú eres el operador del taller. Encuentra las llaves, cruza las islas... ¡y salva la Navidad!',
+      inicio: () => {
+        operador.position.set(-11, alturaSuelo(-11, 8.5), 8.5);
+        rumbo = 0.6;
+        operador.rotation.y = 0.6;
+        operador.visible = true;
+        animar('emote-yes', 0.2);
+        setTimeout(() => animar('idle', 0.3), 1600);
+      },
+      actualizar: (dt, k) => {
+        const e = Cine.facil(k);
+        const o = operador.position;
+        camara.position.set(o.x + 2.2 + (1 - e) * 6, o.y + 1.6 + (1 - e) * 5, o.z + 3.6 + (1 - e) * 8);
+        mirarA(o.x, o.y + 1.1, o.z);
+      },
+    },
+  ], () => {
+    quitar();
+    Progreso.datos.introVista = true;
+    Progreso.guardar();
+    alTerminar?.();
+  });
 }

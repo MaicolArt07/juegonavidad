@@ -2,6 +2,7 @@
 // El operador camina de un lugar a otro (flechas, joystick o tocando el mapa)
 // y entra con Enter. Siempre se ve dónde está y qué caminos siguen cerrados.
 import * as THREE from 'three';
+import { Cine } from '../cine.js';
 import { Nivel, Interfaz, Nieve, crearOperador, clonarModelo, texturaCanvas, texBrillo, brillo, ambienteNoche, $, limitar } from './base.js';
 
 const ALTO = 1.6;              // altura de la roca de las islas
@@ -48,6 +49,26 @@ const NODOS = [
   { id: 'n3', nivel: 3, x: 17.2, z: 2.4 },
 ];
 const ARISTAS = [['pueblo', 'casa', 0.5], ['pueblo', 'n0', -1.6], ['n0', 'n1', 1.4], ['n1', 'n2', -2.0], ['n2', 'n3', 1.6]];
+
+// ---------- Capítulos de la historia (al volver al mapa después de ganar) ----------
+const CAPITULOS = [
+  { id: 'pueblo', listo: () => Progreso.tieneLlave('pueblo'), desde: 'pueblo', hacia: 'n0', textos: [
+    '¡Encontraste la llave del pueblo y llegaste a salvo a tu cabaña!',
+    'El candado del Taller de Juguetes se abrió. Los duendes piden ayuda: el Gruñón pasó por ahí y desordenó todos los regalos.',
+  ] },
+  { id: 'taller', listo: () => Progreso.tieneLlave('taller'), desde: 'n0', hacia: 'n1', textos: [
+    'El Taller vuelve a brillar. Entre los juguetes había una nota del Gruñón: «Nunca cruzarás mi Bosque Helado».',
+    'Ponte los patines, operador. El camino al bosque ya está abierto.',
+  ] },
+  { id: 'bosque', listo: () => Progreso.tieneLlave('bosque'), desde: 'n1', hacia: 'n2', textos: [
+    'Cruzaste el bosque a toda velocidad, al ritmo de la música. A lo lejos brilla el Árbol Gigante.',
+    'Dicen que desde su copa se ve la fortaleza... y a Papá Noel encerrado en una jaula.',
+  ] },
+  { id: 'arbol', listo: () => Progreso.tieneLlave('arbol'), desde: 'n2', hacia: 'n3', textos: [
+    'Desde lo alto del Árbol Gigante lo viste: Papá Noel sigue atrapado en la fortaleza.',
+    'Ya tienes todas las llaves. El puente a la Fortaleza del Gruñón está abierto: ¡es hora del rescate!',
+  ] },
+];
 
 // ---------- Texturas (se crean una vez) ----------
 const cache = {};
@@ -248,7 +269,50 @@ export class MapaMundo extends Nivel {
     Interfaz.aviso(ctx.esTactil ? 'Joystick o toca un lugar para caminar' : 'Flechas para caminar · Enter para entrar · Z: ver todo el mapa');
     $('btnSalirNivel').classList.add('oculto');
     this.llegar(this.actual, true);
+    const vistosCap = Progreso.datos.capitulos || (Progreso.datos.capitulos = []);
+    const pendientes = CAPITULOS.filter((cap) => cap.listo() && !vistosCap.includes(cap.id));
+    pendientes.forEach((cap) => vistosCap.push(cap.id));
+    Progreso.guardar();
+    if (pendientes.length) { this.contarCapitulo(pendientes[pendientes.length - 1]); return; }
     if (primera) ctx.Radio.mostrar('Este es el mapa del Polo Norte. Empieza por el Pueblo Nevado: camina con las flechas y presiona Enter para entrar. Los candados se abren con las llaves que encuentres en cada juego.', 7500);
+  }
+
+  // La cámara viaja del lugar ganado al siguiente mientras se cuenta la historia
+  contarCapitulo(cap) {
+    const desde = this.porId[cap.desde], hacia = this.porId[cap.hacia];
+    if (hacia.candado && hacia.candado.userData.abrir !== undefined) hacia.candado.userData.abrir = Infinity;
+    this.jugando = false;
+    this.enCine = true;
+    this.intro = 0; this.zoom = this.zoomMeta = 1;
+    this.panel(null);
+    $('hudNivel').classList.add('oculto');
+    const foco = new THREE.Vector3();
+    Cine.reproducir([
+      {
+        texto: cap.textos[0],
+        actualizar: (dt, k) => {
+          const a = -0.5 + k * 0.7;
+          this.camara.position.set(desde.x + Math.sin(a) * 9, SUELO + 6 - k, desde.z + Math.cos(a) * 9);
+          this.camara.lookAt(desde.x, SUELO + 1, desde.z);
+        },
+      },
+      {
+        texto: cap.textos[1],
+        inicio: () => { if (hacia.candado && hacia.candado.userData.abrir !== undefined) hacia.candado.userData.abrir = 1.4; },
+        actualizar: (dt, k) => {
+          const e = Cine.facil(Math.min(1, k * 1.6));
+          foco.set(desde.x + (hacia.x - desde.x) * e, SUELO, desde.z + (hacia.z - desde.z) * e);
+          this.camara.position.set(foco.x + Math.sin(k) * 2, foco.y + 9 - 3 * e, foco.z + 10 - 3 * e);
+          this.camara.lookAt(foco.x, foco.y + 1, foco.z);
+          this.camMira.set(foco.x, foco.y, foco.z);
+        },
+      },
+    ], () => {
+      this.enCine = false;
+      this.jugando = true;
+      $('hudNivel').classList.remove('oculto');
+      this.panel(this.actual);
+    });
   }
 
   estrellasDe(n) {
@@ -883,7 +947,7 @@ export class MapaMundo extends Nivel {
             c.userData.sono = true;
             this.ctx.sonar('llave');
             this.chispas.lanzar(c.position.clone(), 0xffd23f, 40, 2.6);
-            this.ctx.Radio.mostrar(`¡Tu llave abrió el camino a ${n.nombre}!`, 4000);
+            if (!this.enCine) this.ctx.Radio.mostrar(`¡Tu llave abrió el camino a ${n.nombre}!`, 4000);
           }
           c.userData.arco.position.y = 0.23 + Math.min(k, 0.3);
           if (k > 0.5) { const e = Math.max(0, 1 - (k - 0.5) * 2.5); c.scale.setScalar(e); if (e <= 0) c.visible = false; }
@@ -892,20 +956,24 @@ export class MapaMundo extends Nivel {
     });
 
     // cámara
-    if (this.intro > 0) { this.intro -= dt; if (this.intro <= 0) this.zoomMeta = 1; }
-    this.zoom += (this.zoomMeta - this.zoom) * Math.min(1, dt * 2.2);
-    const k = limitar((this.zoom - 1) / 1.5, 0, 1);
-    const fx = op.position.x + (CENTRO.x - op.position.x) * k, fz = op.position.z + (CENTRO.z - op.position.z) * k;
-    const meta = new THREE.Vector3(fx, 15 * this.zoom, fz + 12 * this.zoom);
-    this.camara.position.lerp(meta, Math.min(1, dt * 3));
-    this.camMira.lerp(new THREE.Vector3(fx, SUELO * (1 - k), fz), Math.min(1, dt * 4));
-    this.camara.lookAt(this.camMira);
+    if (this.enCine) Cine.actualizar(dt);
+    else {
+      if (this.intro > 0) { this.intro -= dt; if (this.intro <= 0) this.zoomMeta = 1; }
+      this.zoom += (this.zoomMeta - this.zoom) * Math.min(1, dt * 2.2);
+      const k = limitar((this.zoom - 1) / 1.5, 0, 1);
+      const fx = op.position.x + (CENTRO.x - op.position.x) * k, fz = op.position.z + (CENTRO.z - op.position.z) * k;
+      const meta = new THREE.Vector3(fx, 15 * this.zoom, fz + 12 * this.zoom);
+      this.camara.position.lerp(meta, Math.min(1, dt * 3));
+      this.camMira.lerp(new THREE.Vector3(fx, SUELO * (1 - k), fz), Math.min(1, dt * 4));
+      this.camara.lookAt(this.camMira);
+    }
     const ec = 1 + (this.zoom - 1) * 0.6;   // carteles más grandes al alejar la cámara
     this.carteles.forEach((s) => s.scale.set(3.4 * ec, 3.4 * (170 / 512) * ec, 1));
     this.nieve.actualizar(dt, this.camMira);
   }
 
   destruir() {
+    if (this.enCine) Cine.fin();
     this.quitarAccion?.();
     this.panel(null);
     $('btnSalirNivel').classList.remove('oculto');
