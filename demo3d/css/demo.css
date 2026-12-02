@@ -272,3 +272,38 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
 /* ---- Nivel 1: vidas en el pueblo ---- */
 #vidasPueblo { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; color: #ff4d5e; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); transition: opacity 0.3s; }
 #vidasPueblo .apagado { color: rgba(255, 255, 255, 0.2); }
+
+/* ---- Bosque: flechas al ritmo ---- */
+#padRitmo { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) scale(calc(1 + var(--pulso, 0) * 0.04)); z-index: 11; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: opacity 0.3s; }
+#padRitmo.oculto { pointer-events: none; }
+.pad-fila { display: flex; gap: 8px; }
+#padRitmo button {
+  --k: 0; width: 64px; height: 64px; border-radius: 14px; cursor: pointer; pointer-events: auto; color: #fff;
+  background: rgba(10, 18, 40, 0.6); border: 2px solid rgba(255, 255, 255, 0.25); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center; transition: background 0.08s, border-color 0.08s;
+}
+#padRitmo button svg { width: 34px; height: 34px; }
+#padRitmo button.activa {
+  background: rgba(40, 140, 255, calc(0.25 + var(--k) * 0.75)); border-color: rgba(124, 247, 255, calc(0.4 + var(--k) * 0.6));
+  box-shadow: 0 0 calc(var(--k) * 26px) rgba(124, 247, 255, 0.9); transform: scale(calc(1 + var(--k) * 0.12));
+}
+#padRitmo button.pulsada { animation: teclaPulsada 0.25s ease-out; }
+@keyframes teclaPulsada { from { background: #ffd23f; color: #1a1a1a; } to { } }
+#juicioRitmo { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 11; pointer-events: none; text-align: center; opacity: 0;
+  font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 40px; letter-spacing: 3px; text-shadow: 0 4px 14px rgba(0, 0, 0, 0.7); }
+#juicioRitmo small { display: block; font-size: 16px; letter-spacing: 2px; color: #fff; margin-top: 2px; }
+#juicioRitmo.ver { animation: juicio 0.7s ease-out; }
+@keyframes juicio { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 70% { opacity: 1; transform: translate(-50%, -55%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -65%) scale(1); } }
+@media (max-width: 700px) { #padRitmo button { width: 58px; height: 58px; } #juicioRitmo { font-size: 30px; } }
+
+/* ---- Instrucciones con dibujos ---- */
+#introNivel .panel-ayuda:has(.tarjetas-intro) { width: min(720px, calc(100vw - 24px)); padding: 26px; }
+#introLineas.tarjetas-intro { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.tarjeta-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 8px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--borde); }
+.escena-intro { width: 100%; aspect-ratio: 16 / 10; border-radius: 9px; display: block; }
+.mini-pad { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mini-pad > div { display: flex; gap: 3px; }
+.mp-tecla { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(10, 18, 40, 0.7); border: 1px solid rgba(255, 255, 255, 0.25); }
+.mp-tecla svg { width: 15px; height: 15px; }
+.mp-tecla.on { background: #2b8cff; border-color: #7cf7ff; box-shadow: 0 0 10px rgba(124, 247, 255, 0.8); }
+@media (max-width: 700px) { #introLineas.tarjetas-intro { grid-template-columns: repeat(2, 1fr); gap: 8px; } }

@@ -108,6 +108,16 @@
     </div>
     <button id="btnMundoEntrar" class="boton principal">Entrar</button>
   </div>
+  <!-- Bosque: flechas al ritmo -->
+  <div id="padRitmo" class="oculto">
+    <div class="pad-fila"><button data-dir="arriba" aria-label="Arriba"><svg viewBox="0 0 24 24"><path d="M12 4l7 9h-4.5v7h-5v-7H5z" fill="currentColor"/></svg></button></div>
+    <div class="pad-fila">
+      <button data-dir="izq" aria-label="Izquierda"><svg viewBox="0 0 24 24" style="transform:rotate(-90deg)"><path d="M12 4l7 9h-4.5v7h-5v-7H5z" fill="currentColor"/></svg></button>
+      <button data-dir="abajo" aria-label="Abajo"><svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M12 4l7 9h-4.5v7h-5v-7H5z" fill="currentColor"/></svg></button>
+      <button data-dir="der" aria-label="Derecha"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)"><path d="M12 4l7 9h-4.5v7h-5v-7H5z" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+  <div id="juicioRitmo"></div>
   <button id="btnAccion" class="oculto" aria-label="Acción"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 9h-4v7H9v-7H5z" fill="currentColor"/></svg></button>
 
   <!-- Presentación de cada nivel -->

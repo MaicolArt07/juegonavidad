@@ -232,6 +232,7 @@ export const Interfaz = {
 // Presentación del nivel con instrucciones
 export function presentar(titulo, lineas, alEmpezar) {
   $('introTitulo').textContent = titulo;
+  $('introLineas').className = '';
   $('introLineas').innerHTML = lineas.map((l) => `<li>${l}</li>`).join('');
   $('introNivel').classList.remove('oculto');
   let listo = false;

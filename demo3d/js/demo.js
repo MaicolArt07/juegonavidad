@@ -40,7 +40,7 @@ const sonar = (n) => { try { Sonido.efecto(n); } catch (e) { /* sin audio */ } }
 const pista = (n, vol) => ({ archivo: new URL(`../../audio/musica/${n}.mp3`, import.meta.url).href, vol });
 Sonido.pistas = {
   mapa: pista('mapa', 0.7), pueblo: pista('pueblo', 0.75), casa: pista('casa', 0.7),
-  taller: pista('taller', 0.5), bosque: pista('bosque', 0.45), arbol: pista('arbol', 0.6), fortaleza: pista('fortaleza', 0.6),
+  taller: pista('taller', 0.45), bosque: pista('bosque', 0.6), arbol: pista('arbol', 0.6), fortaleza: pista('fortaleza', 0.6),
 };
 Sonido.temaPedido = 'mapa';
 const TEMAS = { mundo: 'mapa', casa: 'casa', 0: 'taller', 1: 'bosque', 2: 'arbol', 3: 'fortaleza' };
@@ -1674,6 +1674,11 @@ const ctx = {
   tono: (...a) => { try { Sonido.tono(...a); } catch (e) { /* sin audio */ } },
   ejeX: () => joy.x,
   alAccion: (fn) => { accionesTactiles.add(fn); return () => accionesTactiles.delete(fn); },
+  // segundos de la pista que suena (para los niveles al ritmo), o null si no suena
+  tiempoMusica: (nombre) => {
+    const r = Sonido.reproductores?.[nombre];
+    return r && Sonido.temaActual === nombre && !r.el.paused ? r.el.currentTime : null;
+  },
 };
 $('btnAccion').addEventListener('pointerdown', (e) => { e.preventDefault(); accionesTactiles.forEach((f) => f()); });
 
@@ -1798,7 +1803,7 @@ function terminoNivel(indice, res) {
 const ESTRELLA_SVG = '<svg viewBox="0 0 24 24" class="CLASE" style="animation-delay:RETRASOs"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z" fill="currentColor"/></svg>';
 const PISTAS = [
   'Pista: uno de los adornos del estante (teclas 1 a 4) esconde la llave.',
-  'Pista: la llave flota en el aire en algún momento de la carrera. ¡Salta para tomarla!',
+  'Pista: la llave aparece sobre una rampa. Ponte en su carril y salta justo a tiempo.',
   'Pista: a media altura hay una rama escondida detrás de las hojas.',
   'Pista: el Gruñón tiene la llave de la jaula.',
 ];

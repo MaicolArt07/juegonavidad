@@ -187,7 +187,7 @@ export class MapaMundo extends Nivel {
 
     this.nodos = NODOS.map((n) => {
       const nodo = { ...n, vecinos: [] };
-      if (n.nivel !== undefined) { nodo.nombre = NIVELES[n.nivel].nombre; nodo.detalle = NIVELES[n.nivel].mecanica; nodo.ir = n.nivel; }
+      if (n.nivel !== undefined) { nodo.nombre = NIVELES[n.nivel].nombre; nodo.detalle = n.nivel === 1 ? 'Patina al ritmo: esquiva, salta y agáchate' : NIVELES[n.nivel].mecanica; nodo.ir = n.nivel; }
       nodo.estado = this.estadoDe(nodo);
       return nodo;
     });
