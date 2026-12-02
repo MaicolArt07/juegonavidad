@@ -8,6 +8,12 @@ const Sonido = {
   canalMusica: null,
   canalEfectos: null,
   sonando: false,
+  // Si se definen pistas (archivos de música), se usan en lugar de la melodía generada.
+  // { nombre: { archivo, vol } }
+  pistas: null,
+  temaPedido: null,
+  temaActual: null,
+  reproductores: {},
 
   iniciar() {
     if (!this.ctx) {
@@ -213,11 +219,51 @@ const Sonido = {
   iniciarMusica() {
     if (this.sonando || !this.ctx) return;
     this.sonando = true;
+    if (this.pistas) {
+      this.canalMusica.gain.value = 0.8;
+      this.temaActual = null;
+      this.tema(this.temaPedido || Object.keys(this.pistas)[0]);
+      return;
+    }
     this.indice = 0;
     this.proxNota = this.ctx.currentTime + 0.2;
     this.proxBajo = this.proxNota;
     this.bajoIndice = 0;
     setInterval(() => this.programar(), 60);
+  },
+
+  // Cambia la música de fondo con un fundido suave entre pistas
+  tema(nombre) {
+    this.temaPedido = nombre;
+    if (!this.ctx || !this.pistas || !this.sonando || this.temaActual === nombre) return;
+    const ahora = this.ctx.currentTime;
+    const viejo = this.reproductores[this.temaActual];
+    if (viejo) {
+      viejo.g.gain.cancelScheduledValues(ahora);
+      viejo.g.gain.setValueAtTime(viejo.g.gain.value, ahora);
+      viejo.g.gain.linearRampToValueAtTime(0, ahora + 1.2);
+      clearTimeout(viejo.t);
+      viejo.t = setTimeout(() => viejo.el.pause(), 1300);
+    }
+    this.temaActual = nombre;
+    const p = this.pistas[nombre];
+    if (!p) return;
+    let r = this.reproductores[nombre];
+    if (!r) {
+      const el = new Audio(p.archivo);
+      el.loop = true;
+      el.preload = 'auto';
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      this.ctx.createMediaElementSource(el).connect(g);
+      g.connect(this.canalMusica);
+      r = this.reproductores[nombre] = { el, g };
+    }
+    clearTimeout(r.t);
+    r.el.play().catch(() => { /* el navegador aún no deja reproducir */ });
+    r.g.gain.cancelScheduledValues(ahora);
+    r.g.gain.setValueAtTime(r.g.gain.value, ahora);
+    r.g.gain.linearRampToValueAtTime(p.vol, ahora + 1.5);
   },
 
   programar() {

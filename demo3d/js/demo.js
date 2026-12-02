@@ -36,6 +36,16 @@ const Radio = {
 };
 const sonar = (n) => { try { Sonido.efecto(n); } catch (e) { /* sin audio */ } };
 
+// Música de fondo: piezas CC0 de OpenGameArt (ver audio/musica/LICENCIAS.txt)
+const pista = (n, vol) => ({ archivo: new URL(`../../audio/musica/${n}.mp3`, import.meta.url).href, vol });
+Sonido.pistas = {
+  mapa: pista('mapa', 0.7), pueblo: pista('pueblo', 0.75), casa: pista('casa', 0.7),
+  taller: pista('taller', 0.5), bosque: pista('bosque', 0.45), arbol: pista('arbol', 0.6), fortaleza: pista('fortaleza', 0.6),
+};
+Sonido.temaPedido = 'mapa';
+const TEMAS = { mundo: 'mapa', casa: 'casa', 0: 'taller', 1: 'bosque', 2: 'arbol', 3: 'fortaleza' };
+const musica = (nombre) => { try { Sonido.tema(nombre); } catch (e) { /* sin audio */ } };
+
 // =================== RENDER ===================
 const renderer = new THREE.WebGLRenderer({ canvas: $('lienzo'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -1680,6 +1690,7 @@ function crearNivel(indice) {
   zonaCerca = null;
   const Clase = indice === 'casa' ? CasaInterior : indice === 'mundo' ? MapaMundo : CLASES[indice];
   nivelActual = new Clase(ctx, indice, (res) => terminoNivel(indice, res));
+  musica(TEMAS[indice] || 'mapa');
   pasoRender.scene = nivelActual.escena;
   pasoRender.camera = nivelActual.camara;
   if (esTactil) {
@@ -1708,6 +1719,7 @@ function salirNivel(despues) {
     nivelActual = null;
     pasoRender.scene = escena;
     pasoRender.camera = camara;
+    musica('pueblo');
     $('resultado').classList.add('oculto');
     $('btnAccion').classList.add('oculto');
     $('hud').classList.remove('oculto');
