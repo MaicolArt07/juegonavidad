@@ -12,6 +12,7 @@ import { NivelBosque } from './niveles/bosque.js';
 import { NivelArbol } from './niveles/arbol.js';
 import { NivelFortaleza, crearSanta } from './niveles/fortaleza.js';
 import { CasaInterior } from './niveles/casa.js';
+import { MapaMundo } from './niveles/mundo.js';
 import { crearLlave } from './niveles/base.js';
 
 const $ = (id) => document.getElementById(id);
@@ -839,7 +840,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && modo === 'jugando' && zonaCerca) { if (conduciendo) bajarCamion(); entrarNivel(zonaCerca.indice); }
   if (e.code === 'KeyE' && modo === 'jugando' && !e.repeat) { if (conduciendo) bajarCamion(); else subirCamion(); }
   if (e.code === 'KeyV' && modo === 'jugando' && !e.repeat) cambiarVista(1);
-  if (e.code === 'Escape' && modo === 'nivel' && $('resultado').classList.contains('oculto')) salirNivel();
+  if (e.code === 'Escape' && modo === 'nivel' && $('resultado').classList.contains('oculto')) volverAlMapa();
+  if (e.code === 'KeyM' && modo === 'jugando' && !e.repeat) irAlMundo();
   if (!e.repeat && hielo.estado === 'hundido') {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') pulsarHielo('L');
     if (e.code === 'ArrowRight' || e.code === 'KeyD') pulsarHielo('R');
@@ -1639,6 +1641,8 @@ function textoZona(indice) {
 // =================== NIVELES ===================
 const CLASES = [NivelTaller, NivelBosque, NivelArbol, NivelFortaleza];
 let nivelActual = null, indiceNivel = 0;
+let volverA = 'mundo';          // a dónde se vuelve al salir de un nivel: 'mundo' o 'pueblo'
+let primeraVezPueblo = true;
 const accionesTactiles = new Set();
 const ctx = {
   recursos, lienzo: $('lienzo'), esTactil, Radio, sonar, destello,
@@ -1659,7 +1663,7 @@ function crearNivel(indice) {
   $('radio').classList.remove('visible');
   $('avisoZona').classList.add('oculto');
   zonaCerca = null;
-  const Clase = indice === 'casa' ? CasaInterior : CLASES[indice];
+  const Clase = indice === 'casa' ? CasaInterior : indice === 'mundo' ? MapaMundo : CLASES[indice];
   nivelActual = new Clase(ctx, indice, (res) => terminoNivel(indice, res));
   pasoRender.scene = nivelActual.escena;
   pasoRender.camera = nivelActual.camara;
@@ -1673,6 +1677,7 @@ function crearNivel(indice) {
 function entrarNivel(indice) {
   if (nivelActual || modo !== 'jugando' || hielo.estado !== 'normal') return;
   sonar('click');
+  volverA = 'pueblo';
   modo = 'transicion';
   objetivo = null; vel.set(0, 0, 0);
   $('avisoZona').classList.add('oculto');
@@ -1702,8 +1707,52 @@ function salirNivel(despues) {
   });
 }
 
+// Cambia de un nivel a otro sin pasar por el pueblo
+function cambiarA(indice) {
+  modo = 'transicion';
+  fundido(() => {
+    nivelActual?.destruir();
+    nivelActual = null;
+    $('resultado').classList.add('oculto');
+    $('btnAccion').classList.add('oculto');
+    crearNivel(indice);
+  });
+}
+
+// Al salir de un nivel: al mapa de islas o al pueblo, según de dónde vino
+function volverAlMapa() {
+  if (!nivelActual || nivelActual.esMundo) return;
+  if (volverA === 'mundo') cambiarA('mundo'); else salirNivel();
+}
+
+// Del pueblo al mapa de islas (botón Mapa o tecla M)
+function irAlMundo() {
+  if (nivelActual || modo !== 'jugando' || hielo.estado !== 'normal') return;
+  if (tormenta.activa) { Radio.mostrar('Con la tormenta no puedes salir del pueblo. ¡Ve a tu cabaña!', 3500); sonar('error'); return; }
+  if (conduciendo) bajarCamion();
+  sonar('click');
+  modo = 'transicion';
+  objetivo = null; vel.set(0, 0, 0);
+  $('avisoZona').classList.add('oculto');
+  zonaCerca = null;
+  Progreso.datos.nodoMundo = 'pueblo';
+  fundido(() => { $('hud').classList.add('oculto'); crearNivel('mundo'); });
+}
+
+function alLlegarAlPueblo() {
+  if (!primeraVezPueblo) return;
+  primeraVezPueblo = false;
+  camara.position.copy(operador.position).add(new THREE.Vector3(6, 10, 14));
+  Radio.mostrar('Bienvenido al pueblo, operador. El camión DeltaX te espera en la parada: súbete con E y sigue la luz dorada. Con la tecla M vuelves al mapa de islas.', 7000);
+}
+
 function terminoNivel(indice, res) {
-  if (indice === 'casa') { salirNivel(); return; }
+  if (indice === 'mundo') {
+    if (res.ir === 'pueblo') salirNivel(alLlegarAlPueblo);
+    else { volverA = 'mundo'; cambiarA(res.ir); }
+    return;
+  }
+  if (indice === 'casa') { volverAlMapa(); return; }
   const id = NIVELES[indice].id;
   const yaTenia = Progreso.tieneLlave(id);
   if (res.gano) {
@@ -1749,8 +1798,8 @@ $('btnReintentar').addEventListener('click', () => {
   $('resultado').classList.add('oculto');
   fundido(() => { nivelActual?.destruir(); crearNivel(indiceNivel); });
 });
-$('btnVolverMapa').addEventListener('click', () => salirNivel());
-$('btnSalirNivel').addEventListener('click', () => { if (modo === 'nivel') salirNivel(); });
+$('btnVolverMapa').addEventListener('click', () => volverAlMapa());
+$('btnSalirNivel').addEventListener('click', () => { if (modo === 'nivel') volverAlMapa(); });
 $('btnEntrar').addEventListener('click', () => { if (!zonaCerca) return; if (conduciendo) bajarCamion(); entrarNivel(zonaCerca.indice); });
 
 // Llaves en el HUD del mapa
@@ -2109,23 +2158,23 @@ async function iniciar() {
   $('resCamionImg').src = iconoObjeto(crearCamion().grupo, { tam: 112, ancho: 224, dir: [1.25, 0.32, 0.12] });
   actualizarLlavesHUD();
   if (Progreso.datos.completo) santaEnLaPlaza();
-  window.__demo = { operador, lobos, camion, hielo, camara, tormenta, estado: () => ({ modo, recogidos }) }; // para pruebas
+  window.__demo = { operador, lobos, camion, hielo, camara, tormenta, nivel: () => nivelActual, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');
   $('menu').classList.remove('oculto');
 }
 
-function comenzar() {
+function comenzar(nivel) {
   if (modo !== 'menu') return;
   try { Sonido.iniciar(); } catch (e) { /* sin audio */ }
-  modo = 'jugando';
   $('menu').classList.add('oculto');
-  $('hud').classList.remove('oculto');
-  if (esTactil) $('joystick').classList.remove('oculto');
-  camara.position.copy(operador.position).add(new THREE.Vector3(6, 10, 14));
-  Radio.mostrar('Bienvenido al Polo Norte, operador. El camión DeltaX te espera en la parada: súbete con E y sigue la luz dorada hasta el siguiente puesto.', 6500);
+  volverA = 'mundo';
+  const directo = typeof nivel === 'number';
+  if (directo) Progreso.datos.nodoMundo = `n${nivel}`;
+  modo = 'transicion';
+  fundido(() => crearNivel(directo ? nivel : 'mundo'));
 }
-$('btnJugar').addEventListener('click', comenzar);
+$('btnJugar').addEventListener('click', () => comenzar());
 $('btnNiveles').addEventListener('click', () => {
   $('listaNiveles').innerHTML = NIVELES.map((n, i) => {
     const e = Progreso.estrellas(n.id);
@@ -2137,11 +2186,11 @@ $('listaNiveles').addEventListener('click', (e) => {
   const b = e.target.closest('.tarjeta-nivel');
   if (!b) return;
   $('selectorNiveles').classList.add('oculto');
-  comenzar();
-  setTimeout(() => entrarNivel(Number(b.dataset.i)), 150);
+  comenzar(Number(b.dataset.i));
 });
 $('btnCerrarNiveles').addEventListener('click', () => $('selectorNiveles').classList.add('oculto'));
-$('btnIntroSalir').addEventListener('click', () => { if (modo === 'nivel') salirNivel(); });
+$('btnIntroSalir').addEventListener('click', () => { if (modo === 'nivel') volverAlMapa(); });
+$('btnMundo').addEventListener('click', (e) => { e.stopPropagation(); irAlMundo(); });
 $('btnCamion').addEventListener('click', (e) => { e.stopPropagation(); if (conduciendo) bajarCamion(); else subirCamion(); });
 $('btnAyuda').addEventListener('click', () => $('ayuda').classList.remove('oculto'));
 $('btnVista').addEventListener('click', (e) => { e.stopPropagation(); if (modo === 'jugando') cambiarVista(1); });
