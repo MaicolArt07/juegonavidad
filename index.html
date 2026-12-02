@@ -49,6 +49,7 @@
     <div class="panel-ayuda">
       <h2>Cómo jugar</h2>
       <ul>
+        <li><b>Nivel 1, Pueblo Nevado:</b> encuentra la llave escondida antes de que llegue la tormenta. Cuando la tomes, corre a tu cabaña sin que te atrapen los lobos ni te congeles</li>
         <li><b>Mapa de islas:</b> camina de lugar en lugar con las flechas (o tocando el mapa) y presiona Enter para entrar. Los candados se abren con las llaves de cada juego. Z muestra todo el mapa; en el pueblo, M te devuelve al mapa</li>
         <li><b>Moverse:</b> flechas o WASD · en el teléfono, el joystick de la izquierda</li>
         <li><b>Correr:</b> mantén Shift · en el teléfono, lleva el joystick hasta el borde</li>
@@ -70,6 +71,7 @@
     <canvas id="minimapa" width="360" height="360"></canvas>
     <button id="btnVista" title="Cambiar cámara (tecla V)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span id="nombreVista"></span><span class="tecla-v">V</span></button>
     <button id="btnMundo" title="Mapa de islas (tecla M)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Mapa</span><span class="tecla-v">M</span></button>
+    <div id="vidasPueblo" class="oculto"></div>
     <div id="relojTormenta"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6l14.2 12M19.1 6L4.9 18M9 4l3 2 3-2M9 20l3-2 3 2"/></svg><span id="textoTormenta"></span></div>
     <div id="contCalor" class="oculto"><span>Calor</span><div class="calor-barra"><div id="barraCalor"></div></div></div>
     <div id="rutaInfo" class="oculto"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="rutaTexto"></span></div>

@@ -40,7 +40,7 @@ function islaEn(x, z, margen = 0) {
 
 // ---------- Lugares y caminos ----------
 const NODOS = [
-  { id: 'pueblo', ir: 'pueblo', nombre: 'Pueblo Nevado', detalle: 'Explora libre: regalos, lobos, lago helado, camión DeltaX y tormentas', x: 0.5, z: 8.6, color: 0x3a86ff },
+  { id: 'pueblo', ir: 'pueblo', nombre: 'Pueblo Nevado', detalle: 'Nivel 1 · Encuentra la llave escondida y corre a tu cabaña antes de que te alcancen los lobos y la tormenta', x: 0.5, z: 8.6, color: 0x3a86ff },
   { id: 'casa', ir: 'casa', nombre: 'Tu cabaña', detalle: 'Tu refugio: dormir, calentarte junto al fuego y ver tu progreso', x: 3.6, z: 12.0, color: 0xff9a2e },
   { id: 'n0', nivel: 0, x: -14.4, z: 3.8 },
   { id: 'n1', nivel: 1, x: -11.4, z: -10.6 },
@@ -176,6 +176,7 @@ export class MapaMundo extends Nivel {
     this.animados = [];
     this.tocables = [];
     this.carteles = [];
+    this.arboles = [];
     this.ocupados = [];
     this.ruta = [];
     this.tramo = null;
@@ -243,14 +244,20 @@ export class MapaMundo extends Nivel {
     this.quitarAccion = ctx.alAccion(() => this.entrar());
 
     Interfaz.mostrar({ vidas: 0, llave: false });
-    Interfaz.texto('Mapa del Polo Norte', `Estrellas ${Progreso.totalEstrellas()} / ${NIVELES.length * 3}`);
+    Interfaz.texto('Mapa del Polo Norte', `Estrellas ${Progreso.totalEstrellas() + Progreso.estrellas('pueblo')} / ${(NIVELES.length + 1) * 3}`);
     Interfaz.aviso(ctx.esTactil ? 'Joystick o toca un lugar para caminar' : 'Flechas para caminar · Enter para entrar · Z: ver todo el mapa');
     $('btnSalirNivel').classList.add('oculto');
     this.llegar(this.actual, true);
-    if (primera) ctx.Radio.mostrar('Este es el mapa del Polo Norte. Camina de lugar en lugar con las flechas y presiona Enter para entrar. Los candados se abren con las llaves que encuentres en cada juego.', 7500);
+    if (primera) ctx.Radio.mostrar('Este es el mapa del Polo Norte. Empieza por el Pueblo Nevado: camina con las flechas y presiona Enter para entrar. Los candados se abren con las llaves que encuentres en cada juego.', 7500);
+  }
+
+  estrellasDe(n) {
+    if (n.id === 'pueblo') return Progreso.estrellas('pueblo');
+    return n.nivel !== undefined ? Progreso.estrellas(NIVELES[n.nivel].id) : null;
   }
 
   estadoDe(n) {
+    if (n.id === 'pueblo') return Progreso.estrellas('pueblo') > 0 ? 'hecho' : 'abierto';
     if (n.nivel === undefined) return 'libre';
     if (!Progreso.desbloqueado(n.nivel)) return 'cerrado';
     return Progreso.estrellas(NIVELES[n.nivel].id) > 0 ? 'hecho' : 'abierto';
@@ -579,10 +586,10 @@ export class MapaMundo extends Nivel {
       }
 
       // cartel con el nombre
-      const est = n.nivel !== undefined ? Progreso.estrellas(NIVELES[n.nivel].id) : null;
+      const est = this.estrellasDe(n);
       const cartel = etiqueta(n.nombre, n.estado === 'cerrado'
         ? { sub: 'Cerrado: falta una llave', borde: '#6c7383', apagado: true }
-        : n.nivel !== undefined ? { estrellas: est, borde: n.estado === 'hecho' ? '#ffd23f' : '#e63946' } : { sub: n.id === 'pueblo' ? 'Explora libre' : 'Tu refugio', borde: n.id === 'pueblo' ? '#3a86ff' : '#ff9a2e' });
+        : est !== null ? { estrellas: est, borde: n.estado === 'hecho' ? '#ffd23f' : '#e63946' } : { sub: 'Tu refugio', borde: '#ff9a2e' });
       cartel.position.set(lx, SUELO + ly, lz);
       this.carteles.push(cartel);
       this.escena.add(cartel);
@@ -599,7 +606,7 @@ export class MapaMundo extends Nivel {
       }
 
       // candado en los lugares cerrados (y en los recién abiertos, que se abre)
-      const nuevo = n.estado !== 'cerrado' && n.nivel > 0 && !vistos.includes(n.nivel);
+      const nuevo = n.estado !== 'cerrado' && n.nivel >= 0 && !vistos.includes(n.nivel);
       if (n.estado === 'cerrado' || nuevo) {
         n.candado = this.crearCandado();
         n.candado.position.set(n.x, SUELO + 1.3, n.z);
@@ -665,7 +672,8 @@ export class MapaMundo extends Nivel {
         const th = r() * Math.PI * 2, d = Math.sqrt(r()) * isla.r;
         const x = isla.x + Math.cos(th) * d, z = isla.z + Math.sin(th) * d;
         if (!islaEn(x, z, 0.7) || ocupado(x, z)) continue;
-        this.modelo(claves[Math.floor(r() * claves.length)], x, z, esc[0] + r() * (esc[1] - esc[0]), r() * 6.28);
+        const o = this.modelo(claves[Math.floor(r() * claves.length)], x, z, esc[0] + r() * (esc[1] - esc[0]), r() * 6.28);
+        if (!claves[0].startsWith('roca')) this.arboles.push(o);
         this.ocupados.push({ x, z, r: 0.75 });
         k++;
       }
@@ -704,6 +712,10 @@ export class MapaMundo extends Nivel {
       this.escena.add(m);
       hielos.push(m);
     }
+    this.animados.push((dt, t) => this.arboles.forEach((a) => {
+      a.rotation.z = Math.sin(t * 1.4 + a.position.x * 0.7) * 0.035;
+      a.rotation.x = Math.sin(t * 1.1 + a.position.z * 0.6) * 0.025;
+    }));
     this.animados.push((dt, t) => hielos.forEach((m) => { m.position.y = 0.04 + Math.sin(t * 1.3 + m.userData.fase) * 0.035; m.rotation.y += dt * 0.02; }));
   }
 
@@ -742,7 +754,7 @@ export class MapaMundo extends Nivel {
     this.avisoT = 1.5;
     this.ctx.sonar('error');
     if (n.candado) n.candado.userData.sacudir = 0.5;
-    this.ctx.Radio.mostrar(`${n.nombre} está cerrado. Encuentra la llave escondida en ${NIVELES[n.nivel - 1].nombre} para abrir el camino.`, 4200);
+    this.ctx.Radio.mostrar(`${n.nombre} está cerrado. Encuentra la llave escondida en ${n.nivel === 0 ? 'el Pueblo Nevado' : NIVELES[n.nivel - 1].nombre} para abrir el camino.`, 4200);
   }
 
   buscarRuta(meta) {
@@ -801,9 +813,9 @@ export class MapaMundo extends Nivel {
     if (!n) { p.classList.add('oculto'); return; }
     $('pmNombre').textContent = n.nombre;
     $('pmDetalle').textContent = n.detalle;
-    const est = n.nivel !== undefined ? Progreso.estrellas(NIVELES[n.nivel].id) : -1;
+    const est = this.estrellasDe(n) ?? -1;
     $('pmEstrellas').innerHTML = est < 0 ? '' : [0, 1, 2].map((i) => `<span class="${i < est ? 'llena' : ''}">${ESTRELLA_SVG}</span>`).join('');
-    $('btnMundoEntrar').textContent = n.ir === 'pueblo' ? 'Ir al pueblo' : n.ir === 'casa' ? 'Entrar' : est > 0 ? 'Jugar otra vez' : 'Jugar';
+    $('btnMundoEntrar').textContent = n.ir === 'casa' ? 'Entrar' : est > 0 ? 'Jugar otra vez' : 'Jugar';
     p.classList.remove('oculto');
   }
 

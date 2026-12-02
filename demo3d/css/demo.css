@@ -268,3 +268,7 @@ h1 span { font-weight: 800; font-size: 1.35em; background: linear-gradient(180de
   #pmNombre { font-size: 17px; }
   #pmDetalle { font-size: 12px; }
 }
+
+/* ---- Nivel 1: vidas en el pueblo ---- */
+#vidasPueblo { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; color: #ff4d5e; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); transition: opacity 0.3s; }
+#vidasPueblo .apagado { color: rgba(255, 255, 255, 0.2); }

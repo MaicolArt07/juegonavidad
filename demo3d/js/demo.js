@@ -16,6 +16,8 @@ import { MapaMundo } from './niveles/mundo.js';
 import { crearLlave } from './niveles/base.js';
 
 const $ = (id) => document.getElementById(id);
+const desbloqueadoBase = Progreso.desbloqueado.bind(Progreso);
+Progreso.desbloqueado = (i) => (i === 0 ? Progreso.tieneLlave('pueblo') || Progreso.estrellas('taller') > 0 : desbloqueadoBase(i));
 const esTactil = matchMedia('(pointer: coarse)').matches;
 const azar = (a, b) => a + Math.random() * (b - a);
 const limitar = THREE.MathUtils.clamp;
@@ -1095,8 +1097,15 @@ function atrapado() {
     operador.position.set(destino.x + 1.5, 0, destino.z + 1.5);
     operador.position.y = alturaSuelo(operador.position.x, operador.position.z);
     lobos.forEach((l) => { l.estado = 'volver'; });
-    Radio.mostrar(`¡Un lobo te atrapó! Despertaste en ${destino.nombre}. Cuando te vean, corre con Shift.`);
     atrapando = false;
+    if (mision.activa) {
+      mision.vidas--;
+      dibujarVidasPueblo();
+      if (mision.vidas <= 0) { perderMision('Los lobos te atraparon tres veces.'); return; }
+      Radio.mostrar(`¡Un lobo te atrapó! Te quedan ${mision.vidas} ${mision.vidas === 1 ? 'vida' : 'vidas'}. Despertaste en ${destino.nombre}.`);
+      return;
+    }
+    Radio.mostrar(`¡Un lobo te atrapó! Despertaste en ${destino.nombre}. Cuando te vean, corre con Shift.`);
   }, 900);
 }
 
@@ -1165,7 +1174,13 @@ function siguientePuesto() {
 
 function actualizarGuia(dt, t) {
   guiaTimer -= dt;
-  if (guiaTimer <= 0) { guiaTimer = 0.5; destino = tormenta.activa ? ZONA_CASA : siguientePuesto(); }
+  if (guiaTimer <= 0) { guiaTimer = 0.5; destino = mision.activa ? (mision.tieneLlave || tormenta.activa ? ZONA_CASA : null) : tormenta.activa ? ZONA_CASA : siguientePuesto(); }
+  if (mision.activa && !destino && modo === 'jugando') {
+    haz.visible = false; flechaGuia.visible = false;
+    $('rutaInfo').classList.remove('oculto');
+    $('rutaTexto').textContent = 'Misión: encuentra la llave escondida en el pueblo';
+    return;
+  }
   if (!destino || modo !== 'jugando') {
     haz.visible = false; flechaGuia.visible = false;
     $('rutaInfo').classList.add('oculto');
@@ -1180,7 +1195,7 @@ function actualizarGuia(dt, t) {
   flechaGuia.position.set(desde.x, desde.y + (conduciendo ? 2.9 : 2.0) + Math.sin(t * 4) * 0.08, desde.z);
   flechaGuia.rotation.y = Math.atan2(dx, dz);
   $('rutaInfo').classList.remove('oculto');
-  $('rutaTexto').textContent = destino.indice === 'casa' ? `Refugio: tu cabaña · ${Math.round(d)} m` : `Siguiente puesto: ${NIVELES[destino.indice].nombre} · ${Math.round(d)} m`;
+  $('rutaTexto').textContent = destino.indice === 'casa' ? (mision.tieneLlave ? `¡Corre a tu cabaña con la llave! · ${Math.round(d)} m` : `Refugio: tu cabaña · ${Math.round(d)} m`) : `Siguiente puesto: ${NIVELES[destino.indice].nombre} · ${Math.round(d)} m`;
 }
 
 function subirCamion() {
@@ -1587,7 +1602,7 @@ function actualizarZona(z, animar) {
     }
     if (!z.portal) z.portal = crearPortal(z);
   } else if (!z.barrera) {
-    const previa = NIVELES[z.indice - 1].nombre;
+    const previa = z.indice === 0 ? 'Pueblo Nevado' : NIVELES[z.indice - 1].nombre;
     z.barrera = crearBarrera(z.x, z.z, z.angulo, { tex: texCandado(`Necesitas la llave de: ${previa}`), mensaje: `Camino cerrado. Necesitas la llave escondida en: ${previa}.` });
   }
 }
@@ -1726,10 +1741,10 @@ function volverAlMapa() {
 }
 
 // Del pueblo al mapa de islas (botón Mapa o tecla M)
-function irAlMundo() {
-  if (nivelActual || modo !== 'jugando' || hielo.estado !== 'normal') return;
-  if (tormenta.activa) { Radio.mostrar('Con la tormenta no puedes salir del pueblo. ¡Ve a tu cabaña!', 3500); sonar('error'); return; }
+function irAlMundo(forzar = false) {
+  if (nivelActual || (modo !== 'jugando' && !forzar) || hielo.estado !== 'normal') return;
   if (conduciendo) bajarCamion();
+  salirDeMision();
   sonar('click');
   modo = 'transicion';
   objetivo = null; vel.set(0, 0, 0);
@@ -1748,7 +1763,7 @@ function alLlegarAlPueblo() {
 
 function terminoNivel(indice, res) {
   if (indice === 'mundo') {
-    if (res.ir === 'pueblo') salirNivel(alLlegarAlPueblo);
+    if (res.ir === 'pueblo') salirNivel(iniciarMision);
     else { volverA = 'mundo'; cambiarA(res.ir); }
     return;
   }
@@ -1796,9 +1811,13 @@ function mostrarResultado(indice, res, yaTenia) {
 
 $('btnReintentar').addEventListener('click', () => {
   $('resultado').classList.add('oculto');
+  if (resultadoPueblo) { resultadoPueblo = false; fundido(() => { iniciarMision(); modo = 'jugando'; }); return; }
   fundido(() => { nivelActual?.destruir(); crearNivel(indiceNivel); });
 });
-$('btnVolverMapa').addEventListener('click', () => volverAlMapa());
+$('btnVolverMapa').addEventListener('click', () => {
+  if (resultadoPueblo) { resultadoPueblo = false; $('resultado').classList.add('oculto'); irAlMundo(true); return; }
+  volverAlMapa();
+});
 $('btnSalirNivel').addEventListener('click', () => { if (modo === 'nivel') volverAlMapa(); });
 $('btnEntrar').addEventListener('click', () => { if (!zonaCerca) return; if (conduciendo) bajarCamion(); entrarNivel(zonaCerca.indice); });
 
@@ -1877,6 +1896,12 @@ function terminarTormenta(durmiendo) {
 function desmayo() {
   if (tormenta.desmayado) return;
   tormenta.desmayado = true;
+  if (mision.activa) {
+    destello('rgba(160,200,255,0.75)');
+    sonar('golpe');
+    perderMision('La tormenta te alcanzó y te congelaste antes de llegar a tu cabaña.');
+    return;
+  }
   if (conduciendo) bajarCamion();
   destello('rgba(160,200,255,0.75)');
   sonar('golpe');
@@ -1993,6 +2018,7 @@ function ciclo() {
     if (modo === 'jugando' && hielo.estado === 'normal') { if (conduciendo) actualizarConduccion(dt); else actualizarOperador(dt); }
     actualizarGuia(dt, t);
     actualizarHielo(dt, t);
+    actualizarMision(dt, t);
     mezclador.update(dt);
     // Obras: luces que parpadean y aviso al acercarse
     barreras.forEach((b, i) => {
@@ -2128,6 +2154,8 @@ function ciclo() {
         camara.position.y += azar(-1, 1) * sacudida;
         sacudida *= Math.max(0, 1 - dt * 6);
       }
+    } else if (modo !== 'menu') {
+      camara.lookAt(operador.position.x, operador.position.y + 0.8, operador.position.z);
     } else {
       anguloMenu += dt * 0.07;
       camara.position.set(Math.cos(anguloMenu) * 21, 8.5, Math.sin(anguloMenu) * 21);
@@ -2158,7 +2186,7 @@ async function iniciar() {
   $('resCamionImg').src = iconoObjeto(crearCamion().grupo, { tam: 112, ancho: 224, dir: [1.25, 0.32, 0.12] });
   actualizarLlavesHUD();
   if (Progreso.datos.completo) santaEnLaPlaza();
-  window.__demo = { operador, lobos, camion, hielo, camara, tormenta, nivel: () => nivelActual, estado: () => ({ modo, recogidos }) }; // para pruebas
+  window.__demo = { operador, lobos, camion, hielo, camara, tormenta, mision, nivel: () => nivelActual, estado: () => ({ modo, recogidos }) }; // para pruebas
   modo = 'menu';
   $('carga').classList.add('oculto');
   $('menu').classList.remove('oculto');
@@ -2204,3 +2232,142 @@ iniciar().catch((err) => {
   console.error(err);
   $('textoCarga').textContent = 'No se pudo cargar el juego. Revisa tu conexión y recarga la página.';
 });
+
+// =================== NIVEL 1: MISIÓN DEL PUEBLO ===================
+// Encuentra la llave escondida antes de la tormenta y corre a tu cabaña
+// sin que te alcancen los lobos ni el frío. Abre el Taller de Juguetes.
+const DURACION_MISION = 150;
+const ESCONDITES = [
+  { x: -12, z: -7.5, pista: 'en medio del lago congelado. ¡No te quedes quieto sobre el hielo!' },
+  { x: 13, z: -16, pista: 'en el camino del sur, cerca de las obras' },
+  { x: 18.5, z: 10, pista: 'en el camino del este' },
+  { x: -20, z: -12, pista: 'al oeste, a la orilla del bosque' },
+  { x: 9, z: 18.5, pista: 'en el camino del sur, pasando la plaza' },
+];
+const mision = { activa: false, tieneLlave: false, vidas: 3, tiempo: 0, pistaDada: false, escondite: null, llave: null, y0: 0 };
+let resultadoPueblo = false;
+const CORAZON_SVG = '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.8 3.7 4.2 7.3C19.5 16.4 12 21 12 21z" fill="currentColor"/></svg>';
+
+function dibujarVidasPueblo() {
+  $('vidasPueblo').innerHTML = [0, 1, 2].map((i) => `<span class="${i < mision.vidas ? '' : 'apagado'}">${CORAZON_SVG}</span>`).join('');
+}
+
+function iniciarMision() {
+  mision.activa = true;
+  mision.tieneLlave = false;
+  mision.vidas = 3;
+  mision.tiempo = 0;
+  mision.pistaDada = false;
+  mision.escondite = ESCONDITES[Math.floor(Math.random() * ESCONDITES.length)];
+  if (!mision.llave) {
+    mision.llave = new THREE.Group();
+    const k = crearLlave();
+    k.scale.setScalar(2.4);
+    mision.llave.add(k, brillo(0xffd23f, 2.8));
+    escena.add(mision.llave);
+  }
+  const e = mision.escondite;
+  mision.y0 = alturaSuelo(e.x, e.z) + 1.0;
+  mision.llave.position.set(e.x, mision.y0, e.z);
+  mision.llave.visible = true;
+  // todo empieza en calma
+  if (tormenta.activa) terminarTormenta(true);
+  Object.assign(tormenta, { cuenta: DURACION_MISION, aviso30: false, fuerza: 0, frio: 100, desmayado: false });
+  $('frio').style.opacity = '0';
+  operador.position.set(-11, alturaSuelo(-11, 8.5), 8.5);
+  objetivo = null; vel.set(0, 0, 0);
+  saltarCamara = true;
+  lobos.forEach((l) => { l.grupo.position.set(l.casa.x, alturaSuelo(l.casa.x, l.casa.z), l.casa.z); l.estado = 'pasear'; l.timer = 0; });
+  guiaTimer = 0;
+  dibujarVidasPueblo();
+  $('vidasPueblo').classList.remove('oculto');
+  Radio.mostrar('Nivel 1 · El Gruñón escondió la llave del Taller en el pueblo. Encuéntrala antes de que llegue la tormenta y corre a tu cabaña. ¡Cuidado con los lobos!', 8000);
+}
+
+function salirDeMision() {
+  mision.activa = false;
+  if (mision.llave) mision.llave.visible = false;
+  if (tormenta.activa) terminarTormenta(true);
+  Object.assign(tormenta, { cuenta: DURACION_MISION, fuerza: 0, frio: 100, desmayado: false });
+  $('frio').style.opacity = '0';
+  $('vidasPueblo').classList.add('oculto');
+  $('alertaLobo').classList.add('oculto');
+}
+
+function tomarLlavePueblo() {
+  mision.tieneLlave = true;
+  mision.llave.visible = false;
+  estallido(mision.llave.position.clone(), 0xffd23f);
+  sonar('llave');
+  if (acciones['pick-up']) { animar('pick-up', 0.1); setTimeout(() => animar('idle'), 700); }
+  if (!tormenta.activa) iniciarTormenta();
+  tormenta.duracion = 999;             // la tormenta no para hasta que llegues
+  const p = operador.position;
+  lobos.forEach((l) => {
+    if (Math.hypot(l.grupo.position.x - p.x, l.grupo.position.z - p.z) < 24) { l.estado = 'alerta'; l.timer = 0.4; }
+  });
+  sonar('aullido');
+  guiaTimer = 0;
+  Radio.mostrar('¡Tienes la llave! Pero se desató la tormenta y los lobos te olieron. ¡Corre a tu cabaña antes de congelarte! (Shift para correr)', 6500);
+}
+
+function actualizarMision(dt, t) {
+  if (!mision.activa || !mision.llave) return;
+  const k = mision.llave;
+  if (k.visible) {
+    k.children[0].rotation.y += dt * 1.6;
+    k.position.y = mision.y0 + Math.sin(t * 2.4) * 0.18;
+  }
+  if (modo !== 'jugando') return;
+  mision.tiempo += dt;
+  if (!mision.tieneLlave && !mision.pistaDada && mision.tiempo > 50) {
+    mision.pistaDada = true;
+    Radio.mostrar(`Pimiento por radio: creo que vi brillar algo ${mision.escondite.pista}`, 6500);
+  }
+  const p = operador.position;
+  if (!mision.tieneLlave && hielo.estado === 'normal' && Math.hypot(k.position.x - p.x, k.position.z - p.z) < 1.4) tomarLlavePueblo();
+  const desde = conduciendo ? camion.grupo.position : p;
+  if (mision.tieneLlave && Math.hypot(CASA.x - desde.x, CASA.z - desde.z) < (conduciendo ? 3.6 : 2.0)) {
+    if (conduciendo) bajarCamion();
+    ganarMision();
+  }
+}
+
+function ganarMision() {
+  const estrellas = 1 + (mision.vidas === 3 ? 1 : 0) + (tormenta.frio > 50 ? 1 : 0);
+  const yaTenia = Progreso.tieneLlave('pueblo');
+  Progreso.registrar('pueblo', estrellas);
+  Progreso.registrarLlave('pueblo');
+  const frio = Math.round(tormenta.frio);
+  salirDeMision();
+  sonar('victoria');
+  ZONAS.forEach((z) => actualizarZona(z, false));
+  mostrarResultadoPueblo({ gano: true, estrellas, yaTenia, mensaje: `Llegaste a tu cabaña con ${mision.vidas} de 3 vidas y ${frio}% de calor.` });
+}
+
+function perderMision(mensaje) {
+  salirDeMision();
+  sonar('error');
+  mostrarResultadoPueblo({ gano: false, estrellas: 0, mensaje });
+}
+
+function mostrarResultadoPueblo(res) {
+  modo = 'pausa';
+  resultadoPueblo = true;
+  objetivo = null; vel.set(0, 0, 0);
+  $('avisoZona').classList.add('oculto');
+  zonaCerca = null;
+  $('resTitulo').textContent = res.gano ? '¡Nivel superado!' : 'Inténtalo otra vez';
+  $('resNivel').textContent = 'Nivel 1 · Pueblo Nevado';
+  $('resEstrellas').innerHTML = [0, 1, 2].map((i) => ESTRELLA_SVG.replace('CLASE', res.gano && i < res.estrellas ? 'llena' : '').replace('RETRASO', (0.3 + i * 0.25).toFixed(2))).join('');
+  $('resMensaje').textContent = res.mensaje || '';
+  $('resLlave').classList.toggle('no', !Progreso.tieneLlave('pueblo'));
+  $('resLlaveTexto').textContent = res.gano
+    ? (res.yaTenia ? 'Ya tenías la llave del pueblo.' : '¡Llave encontrada! Se abrió el camino al Taller de Juguetes.')
+    : 'Pista: la llave brilla en la oscuridad. Búscala lejos de tu cabaña y no te quedes sin calor.';
+  $('resCamion').classList.toggle('oculto', !res.gano);
+  const img = $('resCamionImg');
+  img.replaceWith(img.cloneNode());
+  if (res.gano) { sonar('bocina'); setTimeout(() => sonar('paquete'), 1400); }
+  $('resultado').classList.remove('oculto');
+}
