@@ -246,11 +246,11 @@ export class NivelFortaleza extends Nivel {
     for (let i = 0; i < n; i++) this.soltarCarbon(p.x + 0.5, p.y + 1.4, p.z + 0.6, this.x + (i - (n - 1) / 2) * 1.6, Z_JUGADOR);
   }
 
-  golpeJefe(bola) {
+  golpeJefe(pos) {
     this.vidaJefe--;
     this.ctx.sonar('splat');
     if (Math.random() < 0.4) this.ctx.sonar('grunido');
-    this.chispas.lanzar(bola.position, 0xffffff, 26, 1.6);
+    this.chispas.lanzar(pos.clone(), 0xffffff, 26, 1.6);
     this.flash = 0.15;
     Interfaz.jefe(this.vidaJefe / VIDA_JEFE);
     if (this.vidaJefe === Math.floor(VIDA_JEFE / 2)) {
